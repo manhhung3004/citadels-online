@@ -226,6 +226,22 @@
         }, 2000);
       }, 2000);
     }
+    else if (which === 'endtest' || which === 'endarmed' || which === 'dockarmed') {
+      // Kết thúc lượt bấm 2 lần: lần 1 chỉ chuyển đỏ, lần 2 mới gửi (endarmed/dockarmed: chụp ảnh nút đã lên cò)
+      const sent = [];
+      socket.emit = (ev, a) => sent.push(a && a.type);
+      const st = JSON.parse(JSON.stringify(STATES.turn));
+      Object.assign(st.game.turn, { actionTaken: true, threat: false });
+      handlers.state(st);
+      ui.autoEndStay = ui.turnKey; cancelAutoEnd(); ui.turnPopupHidden = false; render(); // không để tự kết thúc chen vào
+      document.querySelector('.tp-end').click();
+      const r = [!sent.includes('endTurn') && !!document.querySelector('.tp-end.armed')];
+      if (which === 'endtest') {
+        document.querySelector('.tp-end').click();
+        r.push(sent.includes('endTurn'));
+        document.title = 'ENDTEST ' + r.join(',');
+      } else { clearTimeout(ui.endTimer); ui.turnPopupHidden = which === 'dockarmed'; render(); } // giữ nút đỏ cho ảnh chụp
+    }
     else if (which === 'rulessearch' || which === 'searchtest') {
       // Tìm trong Luật chơi & mẹo: không dấu vẫn ra, tô sáng, gõ không mất con trỏ, Esc xóa từ khóa
       handlers.state(STATES.wait);
