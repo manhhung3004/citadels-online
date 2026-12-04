@@ -41,6 +41,7 @@ const io = new Server(server, { maxHttpBufferSize: 64 * 1024, perMessageDeflate:
 // Không để 1 lỗi bất ngờ làm sập cả server (mọi phòng đang chơi sẽ mất): ghi log rồi chạy tiếp
 process.on('uncaughtException', (e) => console.error('Lỗi chưa bắt:', e));
 process.on('unhandledRejection', (e) => console.error('Promise lỗi chưa bắt:', e));
+process.on('SIGTERM', () => process.exit(0)); // Node chạy là PID 1 trong container sẽ bỏ qua SIGTERM → pod dừng chậm 30s
 
 const rooms = new Map(); // code -> room
 const playerRoom = new Map(); // playerId -> code

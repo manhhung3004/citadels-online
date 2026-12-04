@@ -124,6 +124,35 @@ Render tự build và deploy lại (mất ~2 phút; các ván đang chơi sẽ b
 
 ---
 
+## Cách 3 — Kubernetes (NodePort)
+
+Có sẵn `Dockerfile` và thư mục `k8s-manifest/` (`deployment.yaml` + `service.yaml` kiểu NodePort cổng `30080`).
+
+```bash
+# 1. Build image rồi đưa lên registry mà cluster kéo được
+docker build -t <registry>/citadels-online:2.0.0 .
+docker push <registry>/citadels-online:2.0.0
+#    (cluster thử nghiệm: kind load docker-image ... / minikube image load ... thay cho push)
+
+# 2. Sửa dòng image: trong k8s-manifest/deployment.yaml cho đúng tên ở trên, rồi apply
+kubectl create namespace citadels
+kubectl -n citadels apply -f k8s-manifest/
+kubectl -n citadels get pods,svc      # chờ pod Running 1/1
+
+# 3. (Tùy chọn) TURN cho thoại — xem mục TURN bên dưới
+kubectl -n citadels create secret generic citadels-turn \
+  --from-literal=TURN_URLS=... --from-literal=TURN_USERNAME=... --from-literal=TURN_CREDENTIAL=...
+kubectl -n citadels rollout restart deployment/citadels
+```
+
+Vào game: `http://<IP-của-node-bất-kỳ>:30080` (mở cổng 30080 trên firewall của node nếu cần).
+
+Lưu ý:
+- **Luôn 1 pod** (phòng lưu trong RAM). Cập nhật dùng `Recreate`: pod cũ tắt rồi pod mới mới chạy → các ván đang chơi bị mất, nên cập nhật lúc không ai chơi.
+- NodePort là **HTTP**: chơi được bình thường nhưng trình duyệt **không cho bật micro** (thoại cần HTTPS). Muốn có thoại thì đặt sau Ingress/Load balancer có TLS — nhớ bật WebSocket và timeout đọc dài (Socket.IO giữ kết nối lâu).
+
+---
+
 ## Thoại: khi có người không nghe được (TURN)
 
 Thoại nối thẳng giữa các trình duyệt (WebRTC), server chỉ làm trung gian bắt tay nên không tốn băng thông server.

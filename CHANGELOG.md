@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Thêm — chạy trên Kubernetes
+- `Dockerfile` (node:24-alpine, chỉ `server/` + `public/`, chạy bằng user `node`) và `k8s-manifest/` gồm `deployment.yaml` (1 pod, `Recreate`, probe `/cards.json`, TURN lấy từ secret `citadels-turn` nếu có) + `service.yaml` (NodePort `30080`). Hướng dẫn: `docs/DEPLOY.md` — Cách 3.
+- Server thoát ngay khi nhận SIGTERM (Node là PID 1 trong container sẽ bỏ qua tín hiệu này → pod mất 30 giây mới tắt).
+
+### Thay đổi — xác nhận trước khi kết thúc lượt
+- Nút **Kết thúc lượt** (bảng lượt & thanh điều khiển) phải bấm 2 lần như nút Rời: lần 1 nút chuyển đỏ "⚠️ Bấm lần nữa để kết thúc", 3 giây không bấm lại thì thôi (`endTurnBtn`, `ui.endArmed`). Nút "Kết thúc ngay" lúc đang đếm tự kết thúc vẫn 1 lần bấm. Kiểm tra: view `endtest`, ảnh `endarmed` / `dockarmed`.
+
 ### Sửa lỗi — bàn 3D không xoay / phóng to được
 - Bảng tên người chơi trên bàn 3D (to, nằm khắp giữa bàn) nhận chuột để bấm mở thành phố → kéo xoay hay lăn phóng to bắt đầu trên bảng tên thì bàn không nhận. Bảng tên trở lại không nhận chuột; bấm mà không kéo trúng bảng tên vẫn mở thành phố (`c3Down` trong app.js). Kiểm tra bằng chuột / chạm thật (CDP) ở 1920, 1366, điện thoại, iPad.
 - Bóng đổ không được tính lại nếu nhà mới xây đúng lúc bàn 3D đang khuất (cuộn đi / tab ẩn): giờ bắt đầu đếm từ khung vẽ thật đầu tiên (`shadowDirty`).
