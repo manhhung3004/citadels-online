@@ -103,7 +103,9 @@ export class RoomDO extends DurableObject {
       return;
     }
     if (r.dirty) { r.dirty = false; this.saved = true; await st.put('room', JSON.stringify(r)); }
-    const t = r.nextWake();
+    let t = r.nextWake();
+    // Mốc đã qua (vd. đang trong alarm): hẹn sau hiện tại 20ms — alarm đặt trùng/trước giờ alarm đang chạy bị xóa khi nó xong
+    if (t) t = Math.max(t, Date.now() + 20);
     if (t !== this.alarmAt) { this.alarmAt = t; await (t ? st.setAlarm(t) : st.deleteAlarm()); }
   }
 }

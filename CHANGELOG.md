@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Sửa lỗi — ván có bot đứng im trên Cloudflare
+- Trên Cloudflare, bot tới lượt có thể không bao giờ hành động (ván đứng im, không phản hồi): mốc hẹn `botAt` là số lẻ phần ms, alarm chạy theo ms nguyên đúng/sớm hơn mốc → `wake()` tưởng chưa tới giờ, alarm đặt lại trùng giờ alarm đang chạy nên bị xóa. Sửa: mốc hẹn luôn là ms nguyên, `wake()` nới 50 ms (`WAKE_SLACK`), Durable Object không bao giờ đặt alarm vào mốc đã qua (`Date.now() + 20`). Test mới: alarm sớm 3 ms vẫn cho bot đi.
+
 ### Sửa lỗi / tối ưu — bàn 3D chạy nhẹ hơn, điện thoại & iPad dễ nhìn hơn
 - Bàn 3D không còn cấp phát lại cả canvas mỗi lần giao diện vẽ lại (trước: 1–2 lần `setSize` + 0,3 giây vẽ 60 khung/giây cho mỗi trạng thái nhận được); giới hạn tổng số điểm ảnh (máy tính ~2,4 triệu, điện thoại ~1,1 triệu); đứng yên vẽ 15 khung/giây (điện thoại 10). Kiểm tra: view `resizetest`.
 - Màn dọc (điện thoại, iPad dọc): camera nhìn từ cao, lùi xa cho thấy cả bàn (trước chỉ thấy ~40% bề ngang); xoay máy tự đặt lại góc nhìn. Màn cảm ứng: kéo 1 ngón chỉ xoay ±40° quanh góc ban đầu, chậm hơn.

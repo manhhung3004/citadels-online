@@ -39,6 +39,22 @@ test('tạo phòng, vào phòng, thêm bot, chơi hết ván', () => {
   assert.equal(r.deadlineAt, null);
 });
 
+test('alarm chạy sớm vài ms (Cloudflare, ms nguyên) → bot vẫn hành động; mốc hẹn là số nguyên', () => {
+  const { r } = makeRoom();
+  r.handle('a', 'create', { name: 'An' });
+  for (let i = 0; i < 3; i++) r.handle('a', 'addBot');
+  r.handle('a', 'start');
+  for (let k = 0; k < 6; k++) {
+    const g = r.game;
+    const pi = g.currentActor();
+    if (!g.players[pi].isBot) { r.handle(g.players[pi].id, 'action', botAction(g, pi)); continue; }
+    assert.ok(Number.isInteger(r.botAt), `botAt phải là ms nguyên: ${r.botAt}`);
+    const before = JSON.stringify(g.toJSON());
+    r.wake(r.botAt - 3); // alarm tới sớm 3ms
+    assert.notEqual(JSON.stringify(r.game.toJSON()), before, 'bot không hành động khi alarm sớm 3ms');
+  }
+});
+
 test('lưu / khôi phục cả phòng sau mỗi bước vẫn chơi hết ván', () => {
   const { r } = makeRoom();
   r.handle('a', 'create', { name: 'An' });

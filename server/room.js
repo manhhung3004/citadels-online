@@ -7,6 +7,7 @@ const { CHARACTERS, BASE_CAST, castProblem, randomCast } = require('./cards');
 
 // Thời gian bot "suy nghĩ" (ms) theo tốc độ phòng; cfg.botDelay ghi đè (dùng khi test)
 const BOT_SPEEDS = { slow: 2600, normal: 1700, fast: 900 };
+const WAKE_SLACK = 50; // ms: wake() coi như tới giờ khi chỉ còn ≤ 50ms (xem wake())
 const BOT_NAMES = ['Bot Arthur', 'Bot Merlin', 'Bot Elena', 'Bot Robin', 'Bot Isabel', 'Bot Edmund', 'Bot Grace', 'Bot Percival'];
 // Không còn người thật nào kết nối trong 10 phút → bỏ phòng
 const IDLE_ROOM_MS = 10 * 60 * 1000;
@@ -129,9 +130,11 @@ class Room {
     const t = [this.botAt, this.deadlineAt, this.idleSince && this.idleSince + IDLE_ROOM_MS].filter(Boolean);
     return t.length ? Math.min(...t) : null;
   }
+  // Alarm của Cloudflare chạy theo ms nguyên, có thể đúng ms tròn / sớm vài ms so với mốc hẹn (Date.now() trong Worker đứng yên
+  // trong 1 sự kiện) → nới 50ms. Không nới thì wake() bỏ qua, alarm đặt lại trùng giờ alarm đang chạy bị xóa → ván đứng im.
   wake(now = Date.now()) {
-    if (this.botAt && now >= this.botAt) this.botStep();
-    if (this.deadlineAt && now >= this.deadlineAt) this.expire();
+    if (this.botAt && now >= this.botAt - WAKE_SLACK) this.botStep();
+    if (this.deadlineAt && now >= this.deadlineAt - WAKE_SLACK) this.expire();
     if (this.idleSince && now - this.idleSince >= IDLE_ROOM_MS) this.members = []; // bỏ phòng
   }
 
@@ -146,7 +149,7 @@ class Room {
   scheduleBots() {
     const g = this.game;
     const pi = g && g.phase !== 'ended' ? g.currentActor() : null;
-    this.botAt = pi !== null && g.players[pi].isBot ? Date.now() + this.botDelay(g) : null;
+    this.botAt = pi !== null && g.players[pi].isBot ? Date.now() + Math.round(this.botDelay(g)) : null; // ms nguyên như alarm
   }
   botStep() {
     this.botAt = null;
