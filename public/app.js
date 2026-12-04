@@ -1773,7 +1773,7 @@ function renderTurnPopup() {
     body = cards.join('');
     const canEnd = t.actionTaken && !t.threat;
     foot = `<button class="small ghost" data-act="turnPopupHide">👁 ${tx('Xem bàn chơi', 'View the table')}</button>
-      <button class="primary big tp-end" data-act="endTurn" ${canEnd ? '' : `disabled title="${tx('Nhận tài nguyên trước', 'Gather resources first')}"`}>${tx('Kết thúc lượt', 'End turn')} ➜</button>`;
+      ${endTurnBtn('big tp-end', canEnd, tx('Nhận tài nguyên trước', 'Gather resources first'))}`;
   } else if (mode === 'keep') {
     title = tx(`Chọn ${t.keepLeft} lá để giữ`, `Choose ${t.keepLeft} card(s) to keep`);
     body = t.drawn.map((c, k) => cardHtml(c, { style: `--i:${k}`, cls: 'clickable', act: 'keep',
@@ -1855,8 +1855,14 @@ function renderDock(g) {
   return `<div class="turn-dock slim">
     <div class="dk-head">${medal(t.rank, 'sm')}<b>${tx('Lượt của bạn', 'Your turn')} · ${chName(t.rank)}</b></div>
     ${hintText ? `<div class="dk-hint">${hintText}</div>` : ''}${spied}
-    <div class="dk-btns">${btns.join('')}<button class="primary dk-end" data-act="endTurn" ${t.actionTaken && !t.threat ? '' : 'disabled'}>${tx('Kết thúc lượt', 'End turn')} ➜</button></div>
+    <div class="dk-btns">${btns.join('')}${endTurnBtn('dk-end', t.actionTaken && !t.threat)}</div>
   </div>`;
+}
+// Nút kết thúc lượt bấm 2 lần (như nút Rời): lần 1 chuyển đỏ "Bấm lần nữa", 3 giây không bấm lại thì thôi
+function endTurnBtn(cls, ok, tip = '') {
+  const armed = ok && ui.endArmed === ui.turnKey;
+  return `<button class="primary ${cls}${armed ? ' armed' : ''}" data-act="endTurn" ${ok ? '' : `disabled${tip ? ` title="${tip}"` : ''}`}>${armed
+    ? `⚠️ ${tx('Bấm lần nữa để kết thúc', 'Tap again to end')}` : `${tx('Kết thúc lượt', 'End turn')} ➜`}</button>`;
 }
 
 function stageHead(title, sub = '', r = null) {
@@ -2269,7 +2275,17 @@ document.addEventListener('click', (e) => {
     case 'keep': return send('keepCard', { cardId: Number(id) });
     case 'build': return send('build', { cardId: Number(id) });
     case 'income': return send('income', el.dataset.gold !== undefined ? { gold: Number(el.dataset.gold) } : {});
-    case 'endTurn': ui.mode = null; return send('endTurn');
+    case 'endTurn':
+      // "Kết thúc ngay" lúc đang đếm tự kết thúc thì không hỏi lại
+      if (!ui.autoEndAt && ui.endArmed !== ui.turnKey) {
+        ui.endArmed = ui.turnKey;
+        clearTimeout(ui.endTimer);
+        ui.endTimer = setTimeout(() => { ui.endArmed = null; render(); }, 3000);
+        return render();
+      }
+      ui.endArmed = null;
+      clearTimeout(ui.endTimer);
+      ui.mode = null; return send('endTurn');
     case 'smithy': return send('smithy');
     case 'target': ui.abilityPopup = false; return send('ability', { target: Number(el.dataset.rank) });
     case 'swap': ui.abilityPopup = false; return send('ability', { mode: 'swap', target: Number(el.dataset.target) });

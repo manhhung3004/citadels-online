@@ -1,0 +1,59 @@
+# Server game. Phòng chơi lưu trong RAM của 1 tiến trình → luôn 1 pod, không bật HPA / tăng replicas.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: citadels
+  labels:
+    app: citadels
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # không để pod cũ & mới chạy song song khi cập nhật (người cùng phòng bị chia sang 2 server)
+  selector:
+    matchLabels:
+      app: citadels
+  template:
+    metadata:
+      labels:
+        app: citadels
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # user "node" trong image
+      containers:
+        - name: citadels
+          image: citadels-online:2.0.0 # đổi thành image đã push lên registry của cluster
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: PORT
+              value: "3000"
+          # TURN cho thoại (tùy chọn): kubectl create secret generic citadels-turn --from-literal=TURN_URLS=... --from-literal=TURN_USERNAME=... --from-literal=TURN_CREDENTIAL=...
+          envFrom:
+            - secretRef:
+                name: citadels-turn
+                optional: true
+          readinessProbe:
+            httpGet:
+              path: /cards.json
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /cards.json
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

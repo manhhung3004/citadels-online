@@ -59,6 +59,9 @@ Sửa code server phải khởi động lại server; sửa client thì chỉ c�
 
 23. **Phản hồi người chơi đợt 1** (phiên 6, đã merge vào main, phát hành v2.0.0) — server không còn sập vì gói tin lỗi (hàm bọc `on()`), gói trạng thái nhỏ hơn (80 dòng nhật ký + `mergeLog`), dọn phòng bỏ dở; UX gọn 1 màn hình (nút Rời luôn thấy, tài nguyên trên thanh điều khiển, kéo lá lên bàn để xây, tab/bảng trượt Thành phố & Nhật ký, bảng tên 3D mở thành phố); chế độ 🌲 Luật rừng NNHP; avatar; font không chân. Chưa có log máy chủ thật để xác nhận nguyên nhân sập — nếu còn sập, xin log (Render: tab Logs; Cloudflare: terminal `npm start`).
 
+24. **Xác nhận kết thúc lượt** (2026-11-29, chưa commit) — nút Kết thúc lượt bấm 2 lần (`endTurnBtn`, `ui.endArmed`, giống nút Rời); tự kết thúc khi xong hết việc giữ nguyên. Preview: `endtest endarmed dockarmed`.
+25. **Kubernetes** (2026-12-04) — `Dockerfile` + `k8s-manifest/` (Deployment 1 pod + Service NodePort 30080), hướng dẫn ở `docs/DEPLOY.md` cách 3. Chưa build thử image (user WSL không có quyền Docker) và chưa apply lên cluster thật.
+
 ## Điểm cần nhớ khi sửa code
 
 - Mọi hành động: `Game.act()` → thêm cả `botAction` (nếu bot cần) → `renderAction` → case `data-act` trong click handler.

@@ -1564,8 +1564,8 @@ body { overscroll-behavior-y: none; min-height: 100dvh; }
   .hand-tray.has-dock { padding-right: calc(236px + env(safe-area-inset-right)); }
   .hand-tray .tray-hint { margin-bottom: -22px; }
 }
-/* Rời phòng (thanh trên cùng, phòng chờ & trong ván): bấm 2 lần — lần 1 nút chuyển đỏ */
-.tb-leave.armed, .tb-leave.armed:hover:not(:disabled) { color: #fff; background: #c4402f; border-color: #ff8a7a; box-shadow: 0 0 0 3px #c4402f44, 0 3px 0 var(--oak-dk); animation: pop .25s; }
+/* Rời phòng (thanh trên cùng, phòng chờ & trong ván) và Kết thúc lượt: bấm 2 lần — lần 1 nút chuyển đỏ */
+.tb-leave.armed, .tb-leave.armed:hover:not(:disabled), button.primary.armed, button.primary.armed:hover:not(:disabled) { color: #fff; background: #c4402f; border-color: #ff8a7a; box-shadow: 0 0 0 3px #c4402f44, 0 3px 0 var(--oak-dk); animation: pop .25s; }
 /* Phòng chờ dùng chung thanh trên cùng với màn chơi */
 .lobby { padding-top: 3vh; }
 .lobby-actions { justify-content: flex-end; margin-top: 18px; }
