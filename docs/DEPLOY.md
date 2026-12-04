@@ -167,7 +167,9 @@ npx wrangler login          # mở trình duyệt để đăng nhập / tạo t�
 npm run cf:deploy           # lần đầu Cloudflare hỏi đặt tên subdomain workers.dev → nhập 1 tên bất kỳ
 ```
 
-Xong sẽ có link dạng `https://citadels.<subdomain>.workers.dev` — gửi cho bạn bè.
+Xong sẽ có link dạng `https://citadels-online.<subdomain>.workers.dev` — gửi cho bạn bè.
+
+> Deploy tự động từ GitHub (Workers Builds) thay vì chạy lệnh trên máy: dashboard → Workers & Pages → Create → Import a repository → chọn repo; **Project name** phải trùng `name` trong `wrangler.jsonc` (`citadels-online`), **Build command** `node scripts/cf-vendor.js`, **Deploy command** `npx wrangler deploy`, **Production branch** là nhánh có code Cloudflare. Mỗi lần push lên nhánh đó Cloudflare tự deploy.
 
 ### Cập nhật phiên bản mới
 

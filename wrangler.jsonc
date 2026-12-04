@@ -1,6 +1,6 @@
 // Bản Cloudflare (gói Free) — xem docs/DEPLOY.md cách 4. Chạy thử: npm run cf:dev · Đưa lên: npm run cf:deploy
 {
-  "name": "citadels",
+  "name": "citadels-online",
   "main": "cf/worker.js",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public" },
