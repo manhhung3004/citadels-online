@@ -6,5 +6,14 @@
   "assets": { "directory": "./public" },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }] },
   // Gói Free chỉ cho Durable Object dùng SQLite
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  // Logs + traces dùng chung 0,5 GB/ngày của gói Free (hết thì ngừng ghi tới 7h sáng, không tính tiền).
+  // Logs giữ 100% (≈ 1 dòng mỗi tin WebSocket / alarm — cần đủ để thấy lỗi); traces nhiều span hơn nên lấy mẫu 10%.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true, // URL /ws có id người chơi (như khóa vào ghế) — không ghi vào log
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true, "persist": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true },
+    "issues": { "enabled": true }
+  }
 }

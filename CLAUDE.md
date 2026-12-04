@@ -12,6 +12,7 @@ Web chơi board game Citadels online nhiều người (2–7), có bot. Node.js 
 - `node scripts/fetch-icons.js` — tải lại icon vào `public/icons.js` (sửa map `ICONS` trong script khi cần thêm icon)
 - `npm run preview` — server xem trước giao diện với trạng thái mẫu (http://localhost:3200/preview.html#turn); chụp ảnh từ Windows bằng `scripts/preview/shoot.ps1` (`-Device 390x844` cho điện thoại, `-Device 1366x768` cho laptop; `-Query "?lang=en"` cho tiếng Anh; `-Touch` giả lập màn cảm ứng như iOS/Android; `-Device 844x390 -Touch` cho điện thoại xoay ngang). Luôn tự chụp & xem ảnh sau khi sửa giao diện, cả màn rộng lẫn điện thoại.
 - `npm run cf:dev` / `npm run cf:deploy` — chạy thử bản Cloudflare ở máy (http://127.0.0.1:8787, thêm `-- --var BOT_DELAY:5`) / đưa lên Cloudflare. Wrangler cần Node ≥ 22: chạy sau `source ~/.nvm/nvm.sh` (nvm có Node 24).
+- `node scripts/loadtest.js <url> [s1|load|all]` — test tải bản đang chạy bằng người chơi giả qua WebSocket (độ trễ thao tác, nhiều phòng cùng lúc). Bản Cloudflare: cả bộ tốn ~6% hạn mức dòng ghi/ngày của gói Free — không chạy liên tục.
 - Node của dự án chạy trong WSL (Ubuntu-24.04, Node 18) — luôn chạy npm/test ở đó (node_modules nằm trong WSL). Windows có Node 24 chỉ để chạy hook của plugin Claude Code (Ponytail), không dùng cho dự án. Từ PowerShell: `wsl -d Ubuntu-24.04 -- bash -lc "cd ~/game && npm test"`
 
 ## Kiến trúc
