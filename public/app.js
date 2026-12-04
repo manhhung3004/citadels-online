@@ -863,14 +863,11 @@ window.addEventListener('city3d-ready', () => render());
 function renderStage(g) {
   const on = (!window.City3D || window.City3D.supported) && ui.show3d;
   const tile = MODE_HINT[ui.mode] && TILE_MODE[g.turn && g.turn.key] === ui.mode;
-  const tools = `<div class="stage-tools">
-    <button class="small tool3d" data-act="sheet" data-val="log" title="${tx('Nhật ký', 'Log')}">${icon('scroll')}<span class="tb-l">${tx('Nhật ký', 'Log')}</span></button>
-    <button class="small tool3d" data-act="sheet" data-val="cities" title="${tx('Thành phố người chơi', 'Players\' cities')}">${icon('city')}<span class="tb-l">${tx('Thành phố', 'Cities')}</span></button></div>`;
   const bottom = g.phase !== 'ended' && g.me >= 0 ? `<div class="bottom">${renderHand()}${renderDock(g)}</div>`
     : g.phase === 'ended' && ui.resultsHidden ? `<div class="bottom"><button class="primary" data-act="results">${icon('trophy')} ${tx('Xem kết quả', 'Show results')}</button></div>` : '';
   return `<div class="stage ${on ? '' : 'off'}">
     <div class="arena">${on ? '<div id="board-slot"></div>' : '<div class="table2d"></div>'}
-      ${renderCallBar(g)}${renderSeats(g)}${tools}
+      ${renderCallBar(g)}${renderSeats(g)}
       ${tile ? `<div class="stage-hint">${modeHint(ui.mode)}</div>` : ''}</div>
     ${bottom}</div>`;
 }
@@ -1052,6 +1049,8 @@ function renderTopbar() {
     ${stats}
     <span class="spacer"></span>
     ${ui.connected ? '' : `<span class="stat" style="color:var(--danger)" title="${tx('Mất kết nối', 'Disconnected')}">● <span class="tb-l">${tx('Mất kết nối', 'Disconnected')}</span></span>`}
+    ${g ? `<button class="small tb-ic ${ui.sheet === 'log' ? 'on' : ''}" data-act="sheet" data-val="log" title="${tx('Nhật ký', 'Log')}" aria-label="${tx('Nhật ký', 'Log')}">${icon('scroll')}</button>
+    <button class="small tb-ic ${ui.sheet === 'cities' ? 'on' : ''}" data-act="sheet" data-val="cities" title="${tx('Thành phố người chơi', 'Players\' cities')}" aria-label="${tx('Thành phố người chơi', 'Players\' cities')}">${icon('city')}</button>` : ''}
     ${chatButton()}
     ${voiceCtl()}
     <button class="small menu-btn ${ui.menuOpen ? 'on' : ''}" data-act="menu" title="${tx('Menu', 'Menu')}" aria-label="${tx('Menu', 'Menu')}" aria-expanded="${!!ui.menuOpen}">☰</button>
@@ -1689,6 +1688,7 @@ function renderDock(g) {
 
   let mid = '';
   let btns = '';
+  let minor = false; // chữ phụ (bước / chờ lượt): điện thoại ẩn đi, dải trên & viền khu này đã báo
   if (g.phase === 'draft') {
     const dr = g.draft;
     if (dr.options) {
@@ -1696,13 +1696,16 @@ function renderDock(g) {
       if (ui.pickerHidden) btns = `<button class="primary" data-act="pickerShow">${tx('Mở bảng chọn', 'Open the picker')}</button>`;
     } else if (g.actor !== null && g.players[g.actor]) {
       const a = g.players[g.actor];
-      mid = `<span class="muted">${tx(`Đang chờ <b>${esc(a.name)}</b> chọn nhân vật`, `Waiting for <b>${esc(a.name)}</b> to pick`)} ${waitDots}</span>`;
+      mid = `<span class="muted">${tx(`Chờ <b>${esc(a.name)}</b> chọn nhân vật`, `Waiting for <b>${esc(a.name)}</b>`)} ${waitDots}</span>`;
+      minor = true;
     }
   } else if (!mine) {
     const next = me.chars.filter((r) => r > g.currentRank && r !== g.killed).sort((a, b) => a - b)[0];
-    mid = `<span class="muted">${t && t.bewitched && me.chars.includes(t.rank) ? tx('🧙 Nhân vật của bạn đang bị Phù thủy điều khiển', '🧙 Your character is controlled by the Witch')
-      : next ? `⏳ ${tx(`Chưa tới lượt bạn · còn ${next - g.currentRank} nhân vật`, `Not your turn yet · ${next - g.currentRank} to go`)}`
-        : me.chars.length ? `✔ ${tx('Bạn đã chơi xong vòng này', 'You are done this round')}` : ''}</span>`;
+    const witched = t && t.bewitched && me.chars.includes(t.rank);
+    mid = `<span class="muted">${witched ? tx('🧙 Nhân vật của bạn đang bị Phù thủy điều khiển', '🧙 Your character is controlled by the Witch')
+      : next ? `⏳ ${tx(`Còn ${next - g.currentRank} lượt nữa tới bạn`, `Your turn in ${next - g.currentRank}`)}`
+        : me.chars.length ? `✔ ${tx('Xong vòng này', 'Done this round')}` : ''}</span>`;
+    minor = !witched;
   } else if (ui.autoEndAt) {
     mid = `<b class="dk-step ok">✔ ${tx('Đã xong lượt — tự kết thúc…', 'All done — ending your turn…')}</b><div class="ae-bar"><i style="animation-duration:${AUTO_END_MS}ms"></i></div>`;
     btns = `<button data-act="autoEndStay">✋ ${tx('Ở lại', 'Wait')}</button><button class="primary dk-end" data-act="endTurn">${tx('Kết thúc ngay', 'End now')} ➜</button>`;
@@ -1714,20 +1717,21 @@ function renderDock(g) {
   } else if (t.choosing) {
     mid = `<b class="dk-step">${tx('Chọn lá bài muốn giữ', 'Choose the card to keep')}</b>`;
   } else {
-    const step = !t.actionTaken ? tx('Bước 1/2 · Nhận tài nguyên', 'Step 1/2 · Gather resources') : tx('Bước 2/2 · Xây & dùng kỹ năng', 'Step 2/2 · Build & use abilities');
+    const step = !t.actionTaken ? tx('Bước 1/2 · Nhận tài nguyên', 'Step 1/2 · Gather resources')
+      : t.maxBuilds ? tx(`Bước 2/2 · Đã xây ${t.builds}/${t.maxBuilds}`, `Step 2/2 · Built ${t.builds}/${t.maxBuilds}`) : tx('Bước 2/2 · Kỹ năng & kết thúc', 'Step 2/2 · Abilities & end');
     const note = t.bewitched ? tx('🧙 Bị yểm bùa: chỉ nhận tài nguyên, sau đó Phù thủy chơi tiếp', '🧙 Bewitched: gather resources only, then the Witch takes over')
       : t.threat && !t.actionTaken ? tx('✉️ Có thư đe dọa — nhận tài nguyên xong phải chọn trả hay từ chối', '✉️ A threat — after gathering you must pay or refuse')
         : t.key === 'emperor' && !t.abilityUsed ? tx('👑 Phải trao vương miện trước khi kết thúc lượt', '👑 Give away the crown before ending your turn')
-          : t.key === 'navigator' ? tx('⚓ Nhà hàng hải không được xây lượt này', '⚓ The Navigator cannot build this turn')
-            : t.actionTaken && t.builds < t.maxBuilds ? tx(`Kéo hoặc bấm lá sáng để xây · ${t.builds}/${t.maxBuilds}`, `Drag or click a glowing card to build · ${t.builds}/${t.maxBuilds}`) : '';
+          : t.key === 'navigator' ? tx('⚓ Nhà hàng hải không được xây lượt này', '⚓ The Navigator cannot build this turn') : '';
     // Gián điệp: bài vừa xem được của người bị do thám (chỉ mình thấy)
     const spied = t.spied ? `<div class="dk-spy">🕵️ ${tx('Bài của', 'Hand of')} <b>${esc(g.players[t.spied.target].name)}</b>: ${t.spied.cards.length
       ? t.spied.cards.map((c) => `<span class="spy-c c-${c.color}" title="${esc(cName(c))}">${icon(c.key)}</span>`).join('') : `<i>${tx('không có lá nào', 'no cards')}</i>`}</div>` : '';
-    mid = `<b class="dk-step">${step}</b>${note ? `<span class="dk-note">${note}</span>` : ''}${spied}`;
+    mid = `<b class="dk-step" title="${tx('Kéo hoặc bấm lá sáng để xây', 'Drag or click a glowing card to build')}">${step}</b>${note ? `<span class="dk-note">${note}</span>` : ''}${spied}`;
+    minor = !note && !spied;
     btns = turnActions(g);
   }
   return `<div class="turn-dock ${mine ? 'mine' : ''} ${ui.autoEndAt && mine ? 'auto-end' : ''}">${left}
-    <div class="dk-mid">${mid}</div>${btns ? `<div class="dk-btns">${btns}</div>` : ''}</div>`;
+    <div class="dk-mid ${minor ? 'minor' : ''}">${mid}</div>${btns ? `<div class="dk-btns">${btns}</div>` : ''}</div>`;
 }
 // Nút kết thúc lượt bấm 2 lần (như nút Rời): lần 1 chuyển đỏ "Bấm lần nữa", 3 giây không bấm lại thì thôi
 function endTurnBtn(cls, ok, tip = '') {

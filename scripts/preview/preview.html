@@ -341,6 +341,19 @@
         document.title = 'UXTEST ' + r.join(',');
       }, 1200);
     }
+    else if (which === 'resizetest') {
+      // Vẽ lại giao diện (canvas 3D chuyển sang ô mới) không được làm canvas đổi kích thước / cấp phát lại bộ đệm
+      handlers.state(STATES.wait);
+      setTimeout(() => {
+        const sc = City3D._scene();
+        if (!sc) { document.title = 'RESIZETEST no-3d'; return; }
+        let n = 0;
+        const orig = sc.renderer.setSize.bind(sc.renderer);
+        sc.renderer.setSize = (...a) => { n++; return orig(...a); };
+        for (let i = 0; i < 10; i++) render();
+        setTimeout(() => { document.title = `RESIZETEST setSize=${n} pr=${sc.pr} px=${sc.w}x${sc.h}`; }, 500);
+      }, 1500);
+    }
     else if (which === 'perf') {
       // Đo bàn 3D: số khung/giây khi đứng yên, và khi giao diện vẽ lại mà bàn không đổi (không được vẽ dồn)
       handlers.state(STATES.wait);

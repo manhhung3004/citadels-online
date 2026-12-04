@@ -313,6 +313,7 @@ function makeCrown() {
     gem.scale.setScalar(0.09); gem.position.set(Math.sin(a) * 0.45, 0, Math.cos(a) * 0.45); g.add(gem);
   }
   // Không đổ bóng: vương miện xoay liên tục, có bóng thì phải tính lại bóng mỗi khung
+  g.scale.setScalar(2); // to gấp đôi cho dễ thấy ai giữ vương miện khi bàn 3D lấp cả màn hình
   return g;
 }
 
@@ -330,7 +331,10 @@ class CityScene {
     this.lowEnd = matchMedia('(pointer: coarse)').matches || window.innerWidth < 700;
     // Không xin GPU rời ("high-performance"): laptop 2 card sẽ bật card rời → nóng, tốn pin
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.lowEnd, alpha: false, powerPreference: this.lowEnd ? 'low-power' : 'default' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.lowEnd ? 1.25 : 2));
+    // Bàn 3D lấp cả màn hình → giới hạn tổng số điểm ảnh vẽ mỗi khung (màn to / màn nét tự hạ tỉ lệ điểm ảnh)
+    this.maxPR = Math.min(window.devicePixelRatio, this.lowEnd ? 1.25 : 2);
+    this.maxPix = this.lowEnd ? 1.1e6 : 2.4e6;
+    this.renderer.setPixelRatio(this.maxPR);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = this.lowEnd ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     // Bóng đổ chỉ tính lại khi nhà thay đổi (đèn đứng yên; xoay camera không làm bóng đổi)
@@ -356,6 +360,12 @@ class CityScene {
     this.controls.minDistance = 6;
     this.controls.maxDistance = 45;
     this.controls.enablePan = false;
+    // Màn cảm ứng: 1 ngón kéo chỉ xoay nhẹ quanh góc ban đầu (±40°), chậm hơn — không lạc góc nhìn khi lỡ tay vuốt
+    if (matchMedia('(pointer: coarse)').matches) {
+      this.controls.minAzimuthAngle = -0.7;
+      this.controls.maxAzimuthAngle = 0.7;
+      this.controls.rotateSpeed = 0.5;
+    }
 
     this.scene.add(new THREE.HemisphereLight(0xfff1dc, 0x2a2030, 0.75));
     const sun = new THREE.DirectionalLight(0xffe2b0, 1.6);
@@ -414,7 +424,7 @@ class CityScene {
     canvas.addEventListener('pointerdown', () => this.kick(1500));
     this.fps = { last: 0, time: 0, n: 0, done: false };
     this.kick(4000); // vẽ liên tục vài giây đầu để đo FPS
-    new ResizeObserver(() => { this.resize(); this.kick(300); }).observe(this.el);
+    new ResizeObserver(() => { if (this.resize()) this.kick(300); }).observe(this.el);
     this.visible = true;
     new IntersectionObserver(([en]) => { this.visible = en.isIntersecting; }).observe(this.el);
     this.loop();
@@ -441,22 +451,33 @@ class CityScene {
     if (f.time < 3000) return;
     f.done = true;
     if ((f.n * 1000) / f.time < 40) {
-      this.renderer.setPixelRatio(1);
+      this.maxPR = 1;
+      this.maxPix = Math.min(this.maxPix, 1.4e6);
       this.sun.shadow.mapSize.set(1024, 1024);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
       this.shadowDirty = true;
-      this.resize();
+      this.resize(true);
     }
   }
 
-  resize() {
-    const w = this.el.clientWidth || 600;
-    const h = this.el.clientHeight || 420;
+  // Chỉ đổi kích thước canvas khi khung thật sự đổi: mỗi lần giao diện vẽ lại, canvas được chuyển sang ô giữ chỗ mới
+  // → ResizeObserver báo liên tục (lúc tách ra 0×0, lúc gắn lại); setSize mỗi lần = cấp phát lại cả bộ đệm hình full màn
+  resize(force) {
+    const w = this.el.clientWidth;
+    const h = this.el.clientHeight;
+    if (!w || !h) return false; // đang tách khỏi trang giữa 2 lần vẽ lại
+    const pr = Math.round(Math.min(this.maxPR, Math.sqrt(this.maxPix / (w * h))) * 100) / 100;
+    if (!force && w === this.w && h === this.h && pr === this.pr) return false;
+    this.w = w; this.h = h; this.pr = pr;
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h);
     this.labels.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.labelsDirty = true;
+    // Xoay máy (dọc ↔ ngang): đặt lại góc nhìn hợp hình dạng màn hình mới
+    if (this.R && (w / h < 1.2) !== this.tall) this.fitCamera();
+    return true;
   }
 
   // Dựng lại bàn & khu đất khi số người chơi / vị trí của mình thay đổi
@@ -514,22 +535,40 @@ class CityScene {
       this.plots.set(p.id, { group, ground, label, labelEl, buildings: new Map(), index: i, angle: a });
     });
 
-    // Camera đứng phía sau thành phố của mình, nhìn vào giữa bàn
-    const dist = R + 10.5;
-    this.camera.position.set(0, R * 0.6 + 8, dist);
-    this.controls.target.set(0, 0, R * 0.42);
-    // Giới hạn phóng to theo góc nhìn ban đầu: gần nhất ~ 0.65, xa nhất ~ 1.6 lần → luôn thấy bàn
-    const d0 = this.camera.position.distanceTo(this.controls.target);
-    this.controls.minDistance = d0 * 0.65;
-    this.controls.maxDistance = d0 * 1.6;
-    this.scene.fog.near = d0 * 1.6;
-    this.scene.fog.far = d0 * 1.6 + tableR * 3;
-    this.controls.update();
+    this.tableR = tableR;
+    this.fitCamera();
     const s = this.sun.shadow.camera;
     s.left = -tableR; s.right = tableR; s.top = tableR; s.bottom = -tableR; s.far = 60;
     s.updateProjectionMatrix();
     this.firstFill = true;
     return true;
+  }
+
+  // Góc nhìn ban đầu. Màn ngang: đứng sau thành phố của mình, nhìn chéo vào giữa bàn.
+  // Màn dọc (điện thoại, iPad dọc): nhìn từ cao (~63°) và lùi xa cho thấy gần hết bề ngang bàn (trước chỉ thấy ~40%)
+  fitCamera() {
+    const R = this.R;
+    const c = this.controls;
+    const aspect = this.camera.aspect || 1.6;
+    this.tall = aspect < 1.2;
+    if (this.tall) {
+      const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const elev = 1.1;
+      const dist = Math.max((this.tableR * 0.9) / (half * aspect), (this.tableR * Math.sin(elev) * 1.1) / half);
+      c.target.set(0, 0, R * 0.12);
+      this.camera.position.set(0, Math.sin(elev) * dist, R * 0.12 + Math.cos(elev) * dist);
+    } else {
+      this.camera.position.set(0, R * 0.6 + 8, R + 10.5);
+      c.target.set(0, 0, R * 0.42);
+    }
+    // Giới hạn phóng to theo góc nhìn ban đầu: gần nhất ~ 0.65 (màn dọc 0.4 — để chụm 2 ngón xem kỹ nhà), xa nhất ~ 1.6 lần → luôn thấy bàn
+    const d0 = this.camera.position.distanceTo(c.target);
+    c.minDistance = d0 * (this.tall ? 0.4 : 0.65);
+    c.maxDistance = d0 * 1.6;
+    this.scene.fog.near = d0 * 1.6;
+    this.scene.fog.far = d0 * 1.6 + this.tableR * 3;
+    c.update();
+    this.kick(400);
   }
 
   slotPos(k) {
@@ -662,7 +701,7 @@ class CityScene {
     const now = performance.now();
     const busy = now < this.busyUntil || this.effects.length > 0;
     if (!busy) {
-      const gap = this.flashing ? 33 : this.lowEnd ? 83 : 50; // đứng yên: 20 khung/giây (điện thoại 12)
+      const gap = this.flashing ? 33 : this.lowEnd ? 100 : 66; // đứng yên: 15 khung/giây (điện thoại 10) — chỉ còn vương miện xoay & khu đất sáng
       if (now - this.lastDraw < gap - 4) return;
     }
     this.lastDraw = now;
@@ -717,7 +756,8 @@ class CityScene {
     }
 
     if (this.crownTarget) {
-      const wp = new THREE.Vector3(0, 3.0 + Math.sin(t * 2) * 0.15, -PLOT_D / 2 + 0.2);
+      // Lơ lửng thấp trên mặt nỉ, giữa khu đất người giữ và tâm bàn (không có nhà) → khu đất phía sau cũng không bị dải gọi nhân vật che
+      const wp = new THREE.Vector3(0, 1.6 + Math.sin(t * 2) * 0.15, -PLOT_D / 2 - 1.8);
       this.crownTarget.group.localToWorld(wp);
       this.crown.position.lerp(wp, Math.min(1, dt * 3));
       this.crown.rotation.y += dt * 0.8;

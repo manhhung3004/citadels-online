@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Sửa lỗi / tối ưu — bàn 3D chạy nhẹ hơn, điện thoại & iPad dễ nhìn hơn
+- Bàn 3D không còn cấp phát lại cả canvas mỗi lần giao diện vẽ lại (trước: 1–2 lần `setSize` + 0,3 giây vẽ 60 khung/giây cho mỗi trạng thái nhận được); giới hạn tổng số điểm ảnh (máy tính ~2,4 triệu, điện thoại ~1,1 triệu); đứng yên vẽ 15 khung/giây (điện thoại 10). Kiểm tra: view `resizetest`.
+- Màn dọc (điện thoại, iPad dọc): camera nhìn từ cao, lùi xa cho thấy cả bàn (trước chỉ thấy ~40% bề ngang); xoay máy tự đặt lại góc nhìn. Màn cảm ứng: kéo 1 ngón chỉ xoay ±40° quanh góc ban đầu, chậm hơn.
+- Vương miện to gấp đôi, nằm trên mặt nỉ giữa khu đất người giữ và tâm bàn (không bị dải gọi nhân vật che).
+- Nút Nhật ký / Thành phố lên thanh trên cùng (không đè lên bàn). Dòng trạng thái ở khu của mình gọn 1 dòng chữ nhỏ; điện thoại ẩn chữ phụ, chỉ hiện cảnh báo. Ghế trên điện thoại nhỏ gọn hơn, nút không kéo dài hết hàng.
+- Đo bản đang chạy trên Cloudflare: thao tác → trạng thái p50 114 ms / p95 200 ms, không lỗi. Các dòng `info` trong Workers Logs là log lượt gọi (tin WebSocket / alarm); alarm trễ 45–59 giây rơi đúng lúc deploy bản mới (Durable Object khởi động lại).
+
 ### Thay đổi — màn chơi: 1 bàn 3D, người chơi ngồi quanh bàn
 - Bàn 3D lấp cả màn hình, đúng 1 màn (không cuộn trang). Mỗi người chơi là 1 **ghế quanh bàn** đặt cạnh khu đất 3D của họ: tên, nhân vật đã lộ, vàng, bài, công trình, dải màu thành phố; người đang chơi viền vàng + bong bóng việc vừa làm; bấm ghế mở thành phố người đó.
 - Bỏ: cột phải (tab Thành phố / Nhật ký, ô thông tin của mình), bảng tên nổi trên cảnh 3D, thanh vòng có bước "Chọn › Gọi" và nút "?", thứ tự chọn nhân vật, khung "Xem lại vòng trước", bảng lượt che bàn.
