@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Thêm — chạy trên Cloudflare Workers (gói Free), bỏ Socket.IO
+- **Cloudflare Workers + Durable Objects** (`cf/worker.js`, `wrangler.jsonc`, `npm run cf:dev` / `cf:deploy`): mỗi phòng 1 Durable Object, ván lưu vào SQLite của DO sau mỗi thay đổi, hẹn giờ bằng alarm → **deploy / khởi động lại không mất ván**. WebSocket Hibernation + `ping` tự trả lời để phòng không ai thao tác không tốn thời gian chạy. Chỉ dùng tính năng của gói Free. Hướng dẫn: `docs/DEPLOY.md` cách 4; đánh giá: `docs/design/2026-12-04-cloudflare.md`.
+- **Logic phòng tách khỏi lớp mạng** (`server/room.js`, class `Room`): dùng chung cho server Node và Cloudflare; hẹn giờ thành mốc thời gian (`botAt`, `deadlineAt`, `idleSince`) + `wake()`. `server/index.js` còn là host mỏng (Express + `ws`).
+- **Giao thức mới**: mỗi phòng 1 WebSocket `/ws?room=MÃ&id=…`, tin `{ ev, data }`; thay `socket.io` bằng `ws`. Client `public/net.js` giữ nguyên API kiểu socket.io cho `app.js`/`voice.js`, tự nối lại (1→10 giây), nhịp `ping` 30 giây phát hiện kết nối chết, nhớ phòng trong `sessionStorage` (tải lại trang vào lại đúng ván).
+- `Game.toJSON()` / `Game.fromJSON()`; test mới: khôi phục ván sau mỗi bước cho kết quả giống hệt (120 ván, cùng hạt ngẫu nhiên), 7 test cho `Room`. Đã chạy e2e qua WebSocket thật trên cả server Node và `wrangler dev` (tạo/vào phòng, chat, bot, rớt mạng nối lại, chơi hết ván, rời phòng), tắt đột ngột `wrangler dev` giữa ván rồi bật lại → ván chơi tiếp, và giao diện thật trong Edge (tạo phòng, bắt đầu, bàn 3D, tải lại trang, rời phòng).
+- Khác trước: mã phòng do client sinh (server chỉ kiểm tra & từ chối mã trùng); bỏ kiểm tra "đang ở phòng khác" phía server; mạng chặn hẳn WebSocket không còn dự phòng long-polling.
+
 ### Thêm — chạy trên Kubernetes
 - `Dockerfile` (node:24-alpine, chỉ `server/` + `public/`, chạy bằng user `node`) và `k8s-manifest/` gồm `deployment.yaml` (1 pod, `Recreate`, probe `/cards.json`, TURN lấy từ secret `citadels-turn` nếu có) + `service.yaml` (NodePort `30080`). Hướng dẫn: `docs/DEPLOY.md` — Cách 3.
 - Server thoát ngay khi nhận SIGTERM (Node là PID 1 trong container sẽ bỏ qua tín hiệu này → pod mất 30 giây mới tắt).

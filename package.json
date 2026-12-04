@@ -10,11 +10,16 @@
     "start": "node server/index.js",
     "test": "node --test test/ && node server/simulate.js",
     "icons": "node scripts/fetch-icons.js",
-    "preview": "node scripts/preview/server.js"
+    "preview": "node scripts/preview/server.js",
+    "cf:dev": "node scripts/cf-vendor.js && wrangler dev",
+    "cf:deploy": "node scripts/cf-vendor.js && wrangler deploy"
   },
   "dependencies": {
     "express": "^4.19.2",
-    "socket.io": "^4.7.5",
-    "three": "^0.160.0"
+    "three": "^0.160.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
   }
 }

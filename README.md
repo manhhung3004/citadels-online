@@ -48,7 +48,10 @@ Cloudflare Quick Tunnel (chơi ngay từ máy mình) hoặc Render.com (link c�
 
 - `server/game.js` — engine luật chơi (server quyết định mọi thứ, client chỉ thấy thông tin được phép).
 - `server/bot.js` — AI bot đơn giản.
-- `server/index.js` — Express + Socket.IO, quản lý phòng (lưu trong bộ nhớ), chuyển tín hiệu thoại.
+- `server/room.js` — 1 phòng chơi (người chơi, bot, đồng hồ lượt, chuyển tín hiệu thoại), dùng chung cho 2 cách chạy server.
+- `server/index.js` — server Node: Express + WebSocket, phòng lưu trong bộ nhớ.
+- `cf/worker.js` — server Cloudflare Workers: mỗi phòng 1 Durable Object, ván được lưu lại nên deploy không mất ván.
+- `public/net.js` — kết nối WebSocket của client, tự nối lại khi mất mạng.
 - `public/voice.js` — thoại theo phòng (WebRTC nối trực tiếp, không qua server).
 - `public/` — giao diện (HTML/CSS/JS thuần). Icon từ [game-icons.net](https://game-icons.net) (CC BY 3.0).
 - `test/` — unit test (`node:test`).

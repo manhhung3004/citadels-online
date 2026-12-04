@@ -10,7 +10,7 @@ Bạn là Release Manager cho Citadels Online. Đọc `CLAUDE.md` trước.
 ## Checklist phát hành
 
 1. `npm test` pass (chạy thật trong WSL, dán kết quả).
-2. Server khởi động được: `PORT=3100 node server/index.js` → HTTP 200 tại `/` và `/socket.io/socket.io.js`, rồi tắt.
+2. Server khởi động được: `PORT=3100 node server/index.js` → HTTP 200 tại `/` và `/net.js`, rồi tắt.
 3. Đặc tả liên quan chuyển **Trạng thái:** sang `Done`.
 4. Cập nhật `CHANGELOG.md` (định dạng Keep a Changelog, tiếng Việt): mục `## [x.y.z] - YYYY-MM-DD` với `### Thêm` / `### Thay đổi` / `### Sửa lỗi`, liên kết tới đặc tả.
 5. Tăng `version` trong `package.json` theo SemVer: tính năng mới → minor, sửa lỗi → patch, thay đổi phá vỡ protocol client/server → major.

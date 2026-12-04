@@ -1,6 +1,6 @@
 # Đưa game lên Internet
 
-Không cần domain, server hay IP public. Có 2 cách:
+Không cần domain, server hay IP public. Nên dùng **Cách 4 — Cloudflare Workers** (miễn phí, link cố định, deploy không mất ván); 2 cách dưới đây vẫn dùng được:
 
 | | Cách 1 — Cloudflare Quick Tunnel | Cách 2 — Render.com |
 |---|---|---|
@@ -10,7 +10,7 @@ Không cần domain, server hay IP public. Có 2 cách:
 | Chi phí | Miễn phí, không cần tài khoản | Miễn phí, cần tài khoản GitHub + Render |
 | Hạn chế | Tắt máy / tắt terminal là mất link | Ngủ sau 15 phút không ai vào; lần vào đầu chờ 30–50 giây; ván đang chơi mất khi server ngủ/khởi động lại |
 
-Cả hai cách đều chạy được Socket.IO (WebSocket), bàn 3D và **thoại** (cả hai đều là HTTPS — trình duyệt chỉ cho dùng micro trên HTTPS hoặc `localhost`; vào qua `http://<IP-LAN>:3000` thì không bật thoại được).
+Cả hai cách đều chạy được WebSocket, bàn 3D và **thoại** (cả hai đều là HTTPS — trình duyệt chỉ cho dùng micro trên HTTPS hoặc `localhost`; vào qua `http://<IP-LAN>:3000` thì không bật thoại được).
 
 ---
 
@@ -62,7 +62,7 @@ Bấm `Ctrl+C` ở cả 2 terminal. Link cũ hết hiệu lực; lần sau chạ
 |---|---|
 | `Cổng 3000 đang bị chiếm` khi `npm start` | `fuser -k 3000/tcp` rồi chạy lại (hoặc `PORT=3001 npm start` và tunnel tới `http://localhost:3001`) |
 | Link báo lỗi 502 / 1033 | Terminal 1 chưa chạy hoặc đã tắt — chạy lại `npm start` |
-| Bạn bè vào được nhưng bị "Mất kết nối" liên tục | Mạng chặn WebSocket; thử mạng khác (4G) — Socket.IO sẽ tự chuyển sang long-polling nếu cần |
+| Bạn bè vào được nhưng bị "Mất kết nối" liên tục | Mạng chặn WebSocket (Wi-Fi công ty, proxy); thử mạng khác (4G) |
 | Máy ngủ / tắt WSL | Link chết; tắt chế độ ngủ của máy trong lúc chơi |
 
 ---
@@ -149,7 +149,39 @@ Vào game: `http://<IP-của-node-bất-kỳ>:30080` (mở cổng 30080 trên fi
 
 Lưu ý:
 - **Luôn 1 pod** (phòng lưu trong RAM). Cập nhật dùng `Recreate`: pod cũ tắt rồi pod mới mới chạy → các ván đang chơi bị mất, nên cập nhật lúc không ai chơi.
-- NodePort là **HTTP**: chơi được bình thường nhưng trình duyệt **không cho bật micro** (thoại cần HTTPS). Muốn có thoại thì đặt sau Ingress/Load balancer có TLS — nhớ bật WebSocket và timeout đọc dài (Socket.IO giữ kết nối lâu).
+- NodePort là **HTTP**: chơi được bình thường nhưng trình duyệt **không cho bật micro** (thoại cần HTTPS). Muốn có thoại thì đặt sau Ingress/Load balancer có TLS — nhớ bật WebSocket và timeout đọc dài (mỗi người giữ 1 WebSocket suốt ván).
+
+---
+
+## Cách 4 — Cloudflare Workers (miễn phí, khuyên dùng)
+
+Game chạy trên Cloudflare: mỗi phòng là 1 Durable Object, ván được lưu lại sau mỗi bước nên **deploy / Cloudflare khởi động lại không mất ván** (mọi người rớt vài giây rồi tự vào lại). Link HTTPS cố định → thoại dùng được.
+
+### Lần đầu
+
+```bash
+cd ~/game
+source ~/.nvm/nvm.sh        # wrangler cần Node ≥ 22 (nvm có sẵn Node 24); npm test / npm start vẫn dùng Node 18 như cũ
+npx wrangler login          # mở trình duyệt để đăng nhập / tạo tài khoản Cloudflare (miễn phí, không cần thẻ)
+                            # không tự mở thì chép link nó in ra vào trình duyệt
+npm run cf:deploy           # lần đầu Cloudflare hỏi đặt tên subdomain workers.dev → nhập 1 tên bất kỳ
+```
+
+Xong sẽ có link dạng `https://citadels.<subdomain>.workers.dev` — gửi cho bạn bè.
+
+### Cập nhật phiên bản mới
+
+```bash
+cd ~/game && source ~/.nvm/nvm.sh && npm run cf:deploy
+```
+
+Xem log máy chủ khi có lỗi: `npx wrangler tail`. Chạy thử bản Cloudflare ngay trên máy (không cần tài khoản): `npm run cf:dev` → http://127.0.0.1:8787.
+
+### Gói Free — không tốn tiền
+
+- Không cần thẻ thanh toán. Gói Free **vượt giới hạn thì báo lỗi, không tính tiền** — đừng bấm nâng cấp lên Workers Paid.
+- Giới hạn mỗi ngày (đặt lại 7 giờ sáng giờ Việt Nam): 100.000 request (tin nhắn WebSocket gửi lên tính 20 tin = 1 request), 13.000 GB-giây thời gian chạy Durable Object, 5 GB lưu trữ. Nhóm bạn chơi ~10 ván/ngày dùng chưa tới 10%.
+- Không dùng D1, KV hay TURN của Cloudflare (TURN của Cloudflare tính phí khi vượt mức miễn phí). Cần TURN cho thoại thì dùng dịch vụ TURN miễn phí bên ngoài, khai báo bằng `npx wrangler secret put TURN_URLS` (và `TURN_USERNAME`, `TURN_CREDENTIAL`) — xem mục TURN bên dưới.
 
 ---
 
@@ -168,4 +200,5 @@ khi đó huy hiệu micro của người kia chuyển **xám** ("không nối đ
 | `TURN_USERNAME` | username dịch vụ cấp |
 | `TURN_CREDENTIAL` | mật khẩu/credential dịch vụ cấp |
 
+   Trên Cloudflare (cách 4): `npx wrangler secret put TURN_URLS` rồi dán giá trị, tương tự `TURN_USERNAME`, `TURN_CREDENTIAL`.
 3. Render tự khởi động lại; mọi người tải lại trang rồi vào thoại lại. Chạy ở máy mình (cách 1): `TURN_URLS=... TURN_USERNAME=... TURN_CREDENTIAL=... npm start`.

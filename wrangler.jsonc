@@ -1,0 +1,10 @@
+// Bản Cloudflare (gói Free) — xem docs/DEPLOY.md cách 4. Chạy thử: npm run cf:dev · Đưa lên: npm run cf:deploy
+{
+  "name": "citadels",
+  "main": "cf/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }] },
+  // Gói Free chỉ cho Durable Object dùng SQLite
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }]
+}

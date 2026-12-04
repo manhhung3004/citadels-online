@@ -61,6 +61,7 @@ Sửa code server phải khởi động lại server; sửa client thì chỉ c�
 
 24. **Xác nhận kết thúc lượt** (2026-11-29, chưa commit) — nút Kết thúc lượt bấm 2 lần (`endTurnBtn`, `ui.endArmed`, giống nút Rời); tự kết thúc khi xong hết việc giữ nguyên. Preview: `endtest endarmed dockarmed`.
 25. **Kubernetes** (2026-12-04) — `Dockerfile` + `k8s-manifest/` (Deployment 1 pod + Service NodePort 30080), hướng dẫn ở `docs/DEPLOY.md` cách 3. Chưa build thử image (user WSL không có quyền Docker) và chưa apply lên cluster thật.
+26. **Cloudflare Workers (gói Free)** (2026-12-04, chưa commit) — người dùng chọn chạy hoàn toàn miễn phí. `server/room.js` (logic phòng dùng chung), `server/index.js` (Node + `ws`), `cf/worker.js` (Worker + Durable Object, hibernation, alarm, lưu ván), `public/net.js` (client WebSocket, thay socket.io). Đã test: 49 unit + 1400 mô phỏng, e2e Node & `wrangler dev`, tắt đột ngột giữa ván, giao diện thật trong Edge. **Chưa deploy lên Cloudflare thật** — cần người dùng `npx wrangler login` (OAuth trình duyệt) rồi `npm run cf:deploy` (docs/DEPLOY.md cách 4). Sau khi lên: thử thoại trên điện thoại thật qua HTTPS, xem `npx wrangler tail`, theo dõi mức dùng ở dashboard (Workers & Pages → citadels → Metrics).
 
 ## Điểm cần nhớ khi sửa code
 

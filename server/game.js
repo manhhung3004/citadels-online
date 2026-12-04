@@ -111,6 +111,12 @@ class Game {
     }
   }
 
+  // Lưu / khôi phục ván qua JSON (Durable Object ngủ hoặc khởi động lại): Set ↔ mảng
+  toJSON() { return { ...this, publicRanks: [...this.publicRanks], seen: this.seen.map((s) => [...s]) }; }
+  static fromJSON(o) {
+    return Object.assign(Object.create(Game.prototype), o, { publicRanks: new Set(o.publicRanks), seen: o.seen.map((a) => new Set(a)) });
+  }
+
   // ---------- tiện ích ----------
   // tone: round | reveal | info | gain | build | attack | crown | finish | muted
   // **...** trong text = phần cần nhấn mạnh (số tiền, đối tượng bị ảnh hưởng)

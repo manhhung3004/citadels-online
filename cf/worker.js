@@ -1,0 +1,109 @@
+// Bản Cloudflare (gói Free): Worker phục vụ file tĩnh public/ + mỗi phòng 1 Durable Object (RoomDO).
+// Cùng giao thức WebSocket với server Node (server/index.js); logic phòng dùng chung server/room.js.
+// WebSocket Hibernation: phòng không ai thao tác thì DO "ngủ" (không tính thời gian chạy). Trạng thái phòng lưu vào
+// SQLite của DO sau mỗi thay đổi, hẹn giờ (bot, 90 giây/lượt, dọn phòng) bằng alarm → ngủ dậy / deploy lại vẫn chơi tiếp.
+import { DurableObject } from 'cloudflare:workers';
+import { Room, limiter, iceServers, cleanId, CODE_RE } from '../server/room.js';
+import { cardsData } from '../server/cards.js';
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === '/cards.json') return Response.json(cardsData());
+    if (url.pathname === '/ice.json') return Response.json(iceServers(env));
+    if (url.pathname === '/ws') {
+      const code = String(url.searchParams.get('room') || '').toUpperCase();
+      if (!CODE_RE.test(code) || !cleanId(url.searchParams.get('id'))) return new Response('Bad room', { status: 400 });
+      if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
+      return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
+    }
+    return new Response('Not found', { status: 404 });
+  },
+};
+
+export class RoomDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.cfg = { botDelay: Number(env.BOT_DELAY) || 0, turnTime: (Number(env.TURN_TIME) || 90) * 1000, send: (pid, ev, data) => this.sendTo(pid, ev, data) };
+    this.limits = new Map(); // WebSocket → bộ đếm tần suất (mất khi DO ngủ — chỉ là bộ đếm)
+    // Nhịp 'ping' của client được trả lời tự động, không đánh thức DO
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    ctx.blockConcurrencyWhile(async () => {
+      const s = await ctx.storage.get('room');
+      this.saved = !!s;
+      this.room = s ? Room.fromJSON(JSON.parse(s), this.cfg) : null;
+      this.alarmAt = await ctx.storage.getAlarm();
+      // Vừa khởi động lại (deploy): kết nối cũ đã mất → ai không còn WebSocket thì coi là offline, hẹn dọn phòng nếu không ai quay lại
+      if (this.room) {
+        for (const m of this.room.members) if (m.online && !ctx.getWebSockets(m.id).length) { m.online = false; m.voice = null; }
+        if (!this.room.members.some((m) => !m.isBot && m.online) && !this.room.idleSince) { this.room.idleSince = Date.now(); this.room.dirty = true; await this.save(); }
+      }
+    });
+  }
+
+  sendTo(pid, ev, data) {
+    const msg = JSON.stringify({ ev, data });
+    for (const ws of this.ctx.getWebSockets(pid)) {
+      try { ws.send(msg); } catch { /* kết nối vừa đóng */ }
+    }
+  }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    const code = String(url.searchParams.get('room')).toUpperCase();
+    const pid = cleanId(url.searchParams.get('id'));
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server, [pid]);
+    server.serializeAttachment({ code, pid });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== 'string' || raw.length > 64 * 1024) return;
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m.ev !== 'string') return;
+    let limited = this.limits.get(ws);
+    if (!limited) this.limits.set(ws, (limited = limiter()));
+    if (limited(m.ev)) return;
+    const { code, pid } = ws.deserializeAttachment();
+    this.room = this.room || new Room(code, this.cfg);
+    this.room.handle(pid, m.ev, m.data);
+    await this.save();
+  }
+
+  async webSocketClose(ws) {
+    this.limits.delete(ws);
+    try { ws.close(); } catch { /* đã đóng */ }
+    const { pid } = ws.deserializeAttachment();
+    if (this.room && !this.ctx.getWebSockets(pid).some((w) => w !== ws && w.readyState === 1)) {
+      this.room.disconnect(pid);
+      await this.save();
+    }
+  }
+
+  async webSocketError(ws) { await this.webSocketClose(ws); }
+
+  async alarm() {
+    this.alarmAt = null;
+    if (!this.room) return;
+    this.room.wake();
+    await this.save();
+  }
+
+  // Lưu phòng nếu đổi + đặt alarm cho lần wake() kế tiếp; phòng hết người thật thì xóa sạch
+  async save() {
+    const r = this.room;
+    const st = this.ctx.storage;
+    if (!r.alive()) {
+      this.room = null;
+      if (this.saved || this.alarmAt) { await st.deleteAlarm(); await st.deleteAll(); }
+      this.saved = false;
+      this.alarmAt = null;
+      return;
+    }
+    if (r.dirty) { r.dirty = false; this.saved = true; await st.put('room', JSON.stringify(r)); }
+    const t = r.nextWake();
+    if (t !== this.alarmAt) { this.alarmAt = t; await (t ? st.setAlarm(t) : st.deleteAlarm()); }
+  }
+}
