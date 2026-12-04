@@ -9,6 +9,7 @@ Các skill dưới đây được chép nguyên bản từ nguồn gốc (đã r
 | `tailwind-design-system` | [wshobson/agents](https://github.com/wshobson/agents/tree/main/plugins/frontend-mobile-development/skills/tailwind-design-system) | MIT |
 | `ui-ux-pro-max` | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT |
 | `claude-md-improver` + lệnh `/revise-claude-md` | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-md-management) | Apache-2.0 |
+| `figma-use`, `figma-generate-design`, `figma-generate-library`, `figma-design-to-code`, `figma-create-new-file` | [figma/mcp-server-guide](https://github.com/figma/mcp-server-guide/tree/main/skills) (commit `32148902`, 2026-12-03) — giới thiệu ở [Figma: Claude skills for design](https://www.figma.com/resource-library/claude-skills-for-design/) | Repo không ghi giấy phép |
 | `brainstorming`, `writing-plans`, `executing-plans`, `test-driven-development`, `systematic-debugging`, `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `dispatching-parallel-agents`, `subagent-driven-development`, `using-git-worktrees`, `finishing-a-development-branch`, `writing-skills`, `using-superpowers` | [obra/superpowers](https://github.com/obra/superpowers) | MIT |
 
 Đã chỉnh / bỏ khi chép:

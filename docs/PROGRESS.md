@@ -1,7 +1,7 @@
 # Tiến độ dự án — Citadels Online
 
 > File bàn giao giữa các phiên làm việc. **Đọc file này đầu tiên khi tiếp tục.**
-> Cập nhật lần cuối: 2026-10-14 (phiên 6: phản hồi người chơi — server sập, UX gọn 1 màn hình, Luật rừng NNHP, avatar).
+> Cập nhật lần cuối: 2026-12-04 (màn chơi 1 bàn 3D, ghế quanh bàn — mục 27).
 
 ## Trạng thái nhanh
 
@@ -62,6 +62,8 @@ Sửa code server phải khởi động lại server; sửa client thì chỉ c�
 24. **Xác nhận kết thúc lượt** (2026-11-29, chưa commit) — nút Kết thúc lượt bấm 2 lần (`endTurnBtn`, `ui.endArmed`, giống nút Rời); tự kết thúc khi xong hết việc giữ nguyên. Preview: `endtest endarmed dockarmed`.
 25. **Kubernetes** (2026-12-04) — `Dockerfile` + `k8s-manifest/` (Deployment 1 pod + Service NodePort 30080), hướng dẫn ở `docs/DEPLOY.md` cách 3. Chưa build thử image (user WSL không có quyền Docker) và chưa apply lên cluster thật.
 26. **Cloudflare Workers (gói Free)** (2026-12-04, chưa commit) — người dùng chọn chạy hoàn toàn miễn phí. `server/room.js` (logic phòng dùng chung), `server/index.js` (Node + `ws`), `cf/worker.js` (Worker + Durable Object, hibernation, alarm, lưu ván), `public/net.js` (client WebSocket, thay socket.io). Đã test: 49 unit + 1400 mô phỏng, e2e Node & `wrangler dev`, tắt đột ngột giữa ván, giao diện thật trong Edge. **Chưa deploy lên Cloudflare thật** — cần người dùng `npx wrangler login` (OAuth trình duyệt) rồi `npm run cf:deploy` (docs/DEPLOY.md cách 4). Sau khi lên: thử thoại trên điện thoại thật qua HTTPS, xem `npx wrangler tail`, theo dõi mức dùng ở dashboard (Workers & Pages → citadels → Metrics).
+
+27. **Màn chơi 1 bàn 3D, người chơi ngồi quanh bàn** (2026-12-04, nhánh `main-cloudflare`) — thiết kế duyệt trên Figma (file "Citadels Online — Giao diện mới (bản duyệt)", key `qdj5k0w0DQJsBZKjjUWZlm`), người dùng chốt **giữ màu hiện tại**, chỉ đổi bố cục. Code: `renderStage` / `renderCallBar` / `renderSeats` / `renderDock` + `turnActions` / `renderMenu` / `renderResults`; bỏ cột phải, ô thông tin cũ, bảng tên 3D, thanh vòng, bảng lượt `main`, khay thu gọn; CSS cũ dọn 546 rule. Kiểm tra: `npm test` pass; ảnh 1366 / 390×844 / 844×390 / 820×1180; view tự kiểm thử uxtest, endtest, autoendtest, clocktest, avatartest, touchtap, logscroll đạt (sfx: 2 mục nhạc nền false & searchtest treo — giống hệt bản HEAD cũ, do Edge headless). Lưu ý tên lớp CSS mới không được trùng lớp cũ (đã dính `.in-game`, `.seats`). 5 skill Figma trong `.claude/skills/`. **Việc tiếp:** người dùng chơi thử thật (nhất là điện thoại), góp ý vị trí ghế khi 6–8 người.
 
 ## Điểm cần nhớ khi sửa code
 

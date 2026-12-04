@@ -385,12 +385,13 @@ socket.on('state', (s) => {
   }
   // Lượt mới (hoặc Phù thủy tiếp quản): xóa mọi lựa chọn dang dở
   const key = g ? `${g.round}-${g.phase}-${g.currentRank}-${g.turn ? g.turn.pi : ''}` : null;
-  if (key !== ui.turnKey) { ui.turnKey = key; ui.turnSig = null; cancelAutoEnd(); ui.mode = null; ui.selected.clear(); ui.turnPopupHidden = false; ui.abilityPopup = false; ui.pick = {}; }
+  if (key !== ui.turnKey) { ui.turnKey = key; cancelAutoEnd(); ui.mode = null; ui.selected.clear(); ui.abilityPopup = false; ui.pick = {}; }
   // Kỹ năng đã dùng xong → thoát chế độ chọn ô công trình
   if (g && g.turn && g.turn.abilityUsed && ['warlord', 'marshal', 'diplomat', 'artist'].includes(ui.mode)) { ui.mode = null; ui.pick.dip = null; }
   // Mỗi lần tới lượt chọn nhân vật mới: bảng chọn tự bật lại
   const pickKey = g && g.draft && g.draft.options ? `${g.round}-${g.draft.idx}-${g.draft.awaitingDiscard}` : null;
   if (pickKey !== ui.pickKey) { ui.pickKey = pickKey; ui.pickerHidden = false; if (pickKey && ui.pickKey0 !== undefined) buzz(); ui.pickKey0 = pickKey; }
+  if (!g || g.phase !== 'ended') ui.resultsHidden = false; // ván mới: bảng kết quả lần sau lại tự mở
   setTitle();
   autoTurn(g);
   if (g) { trackChanges(g); announce(g); sfxFor(g); markFreshLog(g); } else { ui.prevGold = {}; ui.prevCity = null; ui.lastLogId = null; }
@@ -404,7 +405,7 @@ const buzz = () => { try { if (navigator.vibrate) navigator.vibrate([90, 50, 90]
 
 // ---------- Cỡ giao diện: màn lớn tự thu nhỏ (như zoom trình duyệt ~75% trên màn Full HD) ----------
 // Dùng CSS zoom cho cả trang. Tọa độ chuột / getBoundingClientRect là pixel thật trên màn, còn px gán cho phần tử
-// bị nhân với zoom → mọi chỗ "đo rồi đặt vị trí" phải chia cho UIZ (placeTray, kéo lá, xu bay, độ rộng quạt bài).
+// bị nhân với zoom → mọi chỗ "đo rồi đặt vị trí" phải chia cho UIZ (kéo lá, xu bay, độ rộng hàng bài).
 let UIZ = 1;
 function applyUiZoom() {
   const z = window.innerWidth >= 1021 ? Math.max(0.72, Math.min(1, 1440 / window.innerWidth)) : 1;
@@ -503,7 +504,6 @@ function flyCoins(g) {
 // - lá khác: giữ lá đang trỏ khi chuột còn trong vị trí gốc hoặc vị trí đang nhô của nó.
 // Mỗi lần vẽ lại toàn bộ DOM, lá đang trỏ được gắn lại .hov ngay (không chạy lại hiệu ứng nhô lên).
 const HOV_SEL = '.dcard, .ccard, .choice';
-const LANDSCAPE_PHONE = matchMedia('(max-height: 500px) and (orientation: landscape)');
 const hov = { el: null, key: null, base: null, x: -1, y: -1, raf: 0 };
 const inRect = (r, x, y) => r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 
@@ -792,6 +792,7 @@ function render() {
 
   ensureBackdrop();
   document.body.classList.toggle('scenic', !S.game); // hình nền chỉ ở trang chủ & phòng chờ
+  document.body.classList.toggle('on-table', !!S.game); // màn chơi: 1 màn hình cố định, không cuộn trang
   if (!S.room) $('#app').innerHTML = renderHome();
   else if (!S.game) $('#app').innerHTML = renderLobby();
   else $('#app').innerHTML = renderGame();
@@ -809,8 +810,6 @@ function render() {
   const cl = $('.chatlog');
   if (cl) cl.scrollTop = cl.scrollHeight;
   document.querySelectorAll(`#app :is(${ENTER_SEL})`).forEach((el) => { if (shown.has(enterKey(el))) el.style.animation = 'none'; });
-  placeTray();
-  watchStage();
   tickClock();
   equalCards();
   restoreHov();
@@ -821,39 +820,8 @@ function render() {
   if (screen !== ui.screen) {
     ui.screen = screen;
     window.scrollTo(0, 0);
-    updateTray();
   }
 }
-
-// Khay bài thu gọn khi bàn 3D ra khỏi tầm nhìn (cuộn xuống xem thành phố): chỉ còn viên "Bài trên tay",
-// tránh quạt bài lơ lửng giữa khoảng trống. Tới lượt mình (có thanh điều khiển) thì khay luôn mở.
-// Tiêu chí: phía sau vùng khay bài (đáy màn hình) có phải là bàn 3D không — quạt bài nằm "trên mặt bàn".
-function watchStage() {
-  document.body.classList.toggle('tray-dock', !!$('.hand-tray.has-dock'));
-  updateTray();
-}
-function updateTray() {
-  const st = S.game && $('.stage:not(.off)'); // tắt 3D: không có bàn → khay luôn mở như cũ
-  let onTable = true;
-  if (st) {
-    const r = st.getBoundingClientRect();
-    const zone = window.innerHeight - 120; // mép trên vùng quạt bài
-    onTable = r.top < zone && r.bottom > zone;
-  }
-  const min = !!S.game && !onTable && !$('.hand-tray.has-dock');
-  if (!min) ui.trayOpen = false; // về lại bàn / tới lượt: bỏ trạng thái "mở tạm" → lần sau cuộn đi lại tự thu gọn
-  // Đang thu gọn mà bấm viên "Bài trên tay" → mở tạm tại chỗ (tray-peek), không cuộn trang
-  document.body.classList.toggle('tray-min', min && !ui.trayOpen);
-  document.body.classList.toggle('tray-peek', min && !!ui.trayOpen);
-}
-const setTrayOpen = (v) => { ui.trayOpen = v; updateTray(); };
-// Đang mở tạm: chạm ra ngoài khay / Esc → thu lại
-document.addEventListener('click', (e) => { if (ui.trayOpen && !e.target.closest('.hand-tray')) setTrayOpen(false); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.trayOpen) setTrayOpen(false); });
-let trayRaf = 0;
-const trayLater = () => { if (!trayRaf) trayRaf = requestAnimationFrame(() => { trayRaf = 0; updateTray(); }); };
-window.addEventListener('scroll', trayLater, { passive: true });
-window.addEventListener('resize', trayLater);
 
 // Lá nhân vật trong bảng chọn cao bằng nhau (mô tả dài ngắn khác nhau, có thể xuống 2 hàng)
 function equalCards() {
@@ -862,22 +830,6 @@ function equalCards() {
   cards.forEach((c) => { c.style.minHeight = ''; });
   const h = Math.max(...cards.map((c) => c.offsetHeight));
   cards.forEach((c) => { c.style.minHeight = `${h}px`; });
-}
-
-// Màn rộng: khay bài (cố định đáy màn hình) khớp đúng bề ngang cột chính để không che cột phải.
-// Bố cục trang được căn giữa (tối đa 1600px) nên phải đo thật, không dùng khoảng cách cố định.
-function placeTray() {
-  const tray = $('.hand-tray');
-  const main = $('.main');
-  if (!tray || !main) return;
-  if (window.innerWidth >= 1021) {
-    const r = main.getBoundingClientRect();
-    tray.style.left = `${r.left / UIZ}px`;
-    tray.style.width = `${r.width / UIZ}px`;
-    tray.style.right = 'auto';
-  } else {
-    tray.style.left = tray.style.width = tray.style.right = '';
-  }
 }
 
 // Thành phố 3D: canvas được giữ nguyên, chỉ chuyển vào ô giữ chỗ sau mỗi lần vẽ lại
@@ -889,9 +841,7 @@ function sync3d() {
   const marks = skillMarks(g);
   City3D.update(g, {
     lang: ui.lang,
-    label: (p, i) => `<div class="c3-hit" data-pi="${i}"><div class="c3-n">${p.hasCrown ? `<span class="c3-crown">${icon('king')}</span>` : ''}<b>${esc(p.name)}</b>${i === g.me ? `<em>${tx('bạn', 'you')}</em>` : ''}</div>
-      <div class="c3-s"><span title="${tx('Vàng', 'Gold')}">${icon('gold')}${p.gold}</span><span>${icon('cards')}${p.handCount}</span><span>${icon('city')}${p.citySize ?? p.city.length}/${g.target}</span></div>
-      ${p.chars.length ? `<div class="c3-ch">${p.chars.map((c) => medal(c, 'xs')).join('')}</div>` : ''}</div>`,
+    label: () => '', // tên & số liệu nằm ở ghế quanh bàn (renderSeats), không nổi trên cảnh 3D
     destroyable: marks,
     onDestroy: (target, cardId) => {
       const m = marks.find((x) => x.cardId === cardId);
@@ -908,21 +858,83 @@ function skillTile(act, target, cardId) {
 }
 window.addEventListener('city3d-ready', () => render());
 
-// Sân khấu: bàn 3D chiếm phần lớn cột chính; dải hành động & nút điều khiển nổi bên trên
+// Sân khấu: 1 bàn 3D chiếm cả màn hình; người chơi ngồi quanh bàn (renderSeats),
+// dải gọi nhân vật ở mép trên, bài trên tay + khu của mình ở mép dưới
 function renderStage(g) {
-  const supported = !window.City3D || window.City3D.supported;
-  const live = g.phase !== 'ended';
-  const on = supported && ui.show3d;
-  const action = `<div class="action ${live ? 'slim' : ''} ${on && live ? 'stage-action' : ''}">${renderAction()}</div>`;
-  if (!supported) return `${action}<div class="stage off"><div class="stage-tools">${sheets}</div></div>`;
-  const sheets = `<button class="small tool3d sheet-btn" data-act="sheet" data-val="cities" title="${tx('Thành phố người chơi', 'Players\' cities')}">${icon('city')}<span class="tb-l">${tx('Thành phố', 'Cities')}</span></button>
-    <button class="small tool3d sheet-btn" data-act="sheet" data-val="log" title="${tx('Nhật ký', 'Log')}">${icon('scroll')}<span class="tb-l">${tx('Nhật ký', 'Log')}</span></button>`;
-  const tools = `<div class="stage-tools">${sheets}
-    ${on ? `<button class="small tool3d" data-act="reset3d" title="${tx('Góc nhìn ban đầu · kéo để xoay, cuộn chuột để phóng to', 'Reset view · drag to rotate, scroll to zoom')}" aria-label="${tx('Góc nhìn ban đầu', 'Reset view')}">↺</button>` : ''}
-    <button class="small tool3d" data-act="toggle3d" title="${on ? tx('Tắt bàn 3D', 'Turn the 3D table off') : tx('Bật bàn 3D', 'Turn the 3D table on')}">${on ? '3D ✕' : '3D'}</button></div>`;
-  const modeHint = MODE_HINT[ui.mode] && TILE_MODE[g.turn && g.turn.key] === ui.mode ? `<div class="stage-hint">${tx(...MODE_HINT[ui.mode])}</div>` : '';
-  if (!on) return `${action}<div class="stage off">${tools}</div>`;
-  return `${live ? '' : action}<div class="stage">${live ? action : ''}${tools}${modeHint}<div id="board-slot"></div></div>`;
+  const on = (!window.City3D || window.City3D.supported) && ui.show3d;
+  const tile = MODE_HINT[ui.mode] && TILE_MODE[g.turn && g.turn.key] === ui.mode;
+  const tools = `<div class="stage-tools">
+    <button class="small tool3d" data-act="sheet" data-val="log" title="${tx('Nhật ký', 'Log')}">${icon('scroll')}<span class="tb-l">${tx('Nhật ký', 'Log')}</span></button>
+    <button class="small tool3d" data-act="sheet" data-val="cities" title="${tx('Thành phố người chơi', 'Players\' cities')}">${icon('city')}<span class="tb-l">${tx('Thành phố', 'Cities')}</span></button></div>`;
+  const bottom = g.phase !== 'ended' && g.me >= 0 ? `<div class="bottom">${renderHand()}${renderDock(g)}</div>`
+    : g.phase === 'ended' && ui.resultsHidden ? `<div class="bottom"><button class="primary" data-act="results">${icon('trophy')} ${tx('Xem kết quả', 'Show results')}</button></div>` : '';
+  return `<div class="stage ${on ? '' : 'off'}">
+    <div class="arena">${on ? '<div id="board-slot"></div>' : '<div class="table2d"></div>'}
+      ${renderCallBar(g)}${renderSeats(g)}${tools}
+      ${tile ? `<div class="stage-hint">${modeHint(ui.mode)}</div>` : ''}</div>
+    ${bottom}</div>`;
+}
+
+// Dải trên cùng của bàn: giai đoạn · 8 nhân vật theo thứ tự gọi · ai đang chơi · đồng hồ
+function renderCallBar(g) {
+  const draft = g.phase === 'draft';
+  const ended = g.phase === 'ended';
+  const mine = !ended && g.actor === g.me;
+  let status = '';
+  if (ended) status = tx('Ván đã kết thúc', 'Game over');
+  else if (g.actor !== null && g.players[g.actor]) {
+    const who = mine ? tx('Bạn', 'You') : esc(g.players[g.actor].name);
+    status = draft ? tx(`${who} đang chọn`, `${who} ${mine ? 'are' : 'is'} picking`)
+      : g.turn ? `${chName(g.turn.rank)} · ${mine ? tx('lượt của bạn', 'your turn') : who}` : '';
+  }
+  const jungle = S.room.options.castMode === 'jungle' ? `<span class="cb-jungle" title="${tx('Luật rừng NNHP: mỗi vòng rút lại bộ nhân vật', 'NNHP Jungle rule: the character set is re-drawn every round')}">🌲</span>` : '';
+  return `<div class="callbar"><div class="cb-row">
+    <span class="cb-phase">${jungle}${ended ? tx('Kết thúc', 'Finished') : draft ? tx('Chọn nhân vật', 'Picking') : tx('Gọi nhân vật', 'Calling')}</span>
+    ${renderCallOrder()}
+    ${status ? `<span class="cb-status ${mine ? 'mine' : ''}">${status}</span>` : ''}${renderClock()}</div>${renderTokPop()}</div>`;
+}
+
+// Ghế người chơi quanh bàn: cùng góc với khu đất 3D (city3d.js: góc = (i − mình) / n · 360°, mình ở phía trước)
+function renderSeats(g) {
+  const n = g.players.length;
+  const me = Math.max(0, g.me);
+  const d = g.draft;
+  const picked = g.phase === 'draft' && d ? new Set(d.order.slice(0, d.idx)) : null;
+  const targets = new Set(skillMarks(g).map((m) => m.target));
+  const h = g.history[g.history.length - 1];
+  return `<div class="table-seats">${g.players.map((p, i) => {
+    const rel = (i - me + n) % n;
+    if (rel === 0 && g.me >= 0) return '';
+    const a = (rel / n) * Math.PI * 2;
+    const pos = `--x:${(50 + 42 * Math.sin(a)).toFixed(1)}%;--y:${(50 + 32 * Math.cos(a)).toFixed(1)}%`;
+    const member = S.room.members.find((m) => m.id === p.id);
+    const online = p.isBot ? true : !member || member.online;
+    const active = g.actor === i && g.phase !== 'ended';
+    const size = p.citySize ?? p.city.length;
+    const dl = ui.deltas[p.id];
+    let role;
+    if (active) role = g.phase === 'draft' ? tx('Đang chọn…', 'Picking…') : `▶ ${chName(g.turn.rank)}`;
+    else if (picked) role = picked.has(i) ? tx('Đã chọn', 'Picked') : tx('Chờ chọn', 'Waiting');
+    else role = p.chars.map((c) => chName(c)).join(', ') || tx('Chưa lộ', 'Hidden');
+    // Lượt người khác: việc vừa làm hiện thành bong bóng dưới ghế (chi tiết xem Nhật ký)
+    let ev = '';
+    if (active && g.turn && h && h.rank === g.turn.rank && h.events.length) {
+      const last = h.events[h.events.length - 1];
+      ev = `<div class="ps-ev ts-last ${noteTone(last)}">${esc(histEvents(h)[h.events.length - 1])}</div>`;
+    }
+    const slots = Math.max(g.target, p.city.length);
+    const city = Array.from({ length: slots }, (_, k) => `<i class="${p.city[k] ? `c-${p.city[k].color}` : ''}"></i>`).join('');
+    return `<div class="pseat ${active ? 'active' : ''} ${targets.has(i) ? 'target' : ''}" style="${pos}" data-act="seat" data-pi="${i}"
+      title="${esc(p.name)} — ${tx('bấm để xem thành phố', 'click to see their city')}">
+      <div class="ps-top">${avatar(p.name, { isBot: p.isBot, online, id: p.id, voiceAct: true })}
+        <div class="ps-who"><div class="ps-name"><span class="nm">${esc(p.name)}</span>${p.hasCrown ? `<span class="crown" title="${tx('Giữ vương miện', 'Holds the crown')}">${icon('king')}</span>` : ''}</div>
+          <div class="ps-role">${esc(role)}</div></div></div>
+      <div class="ps-stats">
+        <span title="${tx('Vàng', 'Gold')}" data-gold="${p.id}">${icon('gold')}<b>${p.gold}</b>${dl ? `<span class="delta ${dl > 0 ? 'up' : 'down'}">${dl > 0 ? '+' : ''}${dl}</span>` : ''}</span>
+        <span title="${tx('Bài trên tay', 'Cards in hand')}">${icon('cards')}<b>${p.handCount}</b></span>
+        <span class="${size >= g.target ? 'done' : ''}" title="${tx('Công trình', 'Districts')}">${icon('city')}<b>${size}</b><small>/${g.target}</small>${i === g.firstComplete ? ' 🏁' : ''}</span></div>
+      <div class="ps-city">${city}</div>${ev}</div>`;
+  }).join('')}</div>`;
 }
 
 const credit = () => `<div class="credit">Icon: <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC BY 3.0) · Citadels © Bruno Faidutti
@@ -934,9 +946,8 @@ function renderHome() {
     <div class="hero">
       <div class="logo">${icon('logo')}</div>
       <h1>Citadels</h1>
-      <p class="sub">${tx('Chọn nhân vật bí mật, xây dựng thành phố huy hoàng nhất. Luật bản 2016 với 27 nhân vật. Chơi online 2–8 người, có bot chơi cùng.',
-    'Pick secret characters and build the most magnificent city. 2016 edition rules with 27 characters. Play online with 2–8 players, bots included.')}</p>
-      <div class="roster">${[1, 2, 3, 4, 5, 6, 7, 8].map((r) => medal(r)).join('')}</div>
+      <p class="sub">${tx('Chọn nhân vật bí mật, xây dựng thành phố huy hoàng nhất. Chơi online 2–8 người, có bot chơi cùng.',
+    'Pick secret characters and build the most magnificent city. Play online with 2–8 players, bots included.')}</p>
     </div>
     <div>
       <div class="box form">
@@ -948,31 +959,9 @@ function renderHome() {
         <div class="row"><input id="code" maxlength="4" placeholder="${tx('Mã phòng', 'Room code')}" value="${esc(code)}" style="flex:1;text-transform:uppercase;letter-spacing:.15em">
         <button data-act="join">${tx('Vào phòng', 'Join')}</button></div>
       </div>
-      ${rulesHtml()}
+      <button class="ghost home-rules" data-act="rules">📜 ${tx('Xem luật chơi & mẹo', 'Rules & tips')}</button>
     </div>
   </div>${credit()}${renderAvatarPick()}`;
-}
-
-function rulesHtml() {
-  const items = ui.lang === 'en' ? [
-    'Each round, starting with the 👑 holder, every player secretly picks 1 character (2–3 players: 2 characters each).',
-    'Characters are called in order 1 → 8 (or 9). On your turn: <b>take 2 gold</b> or <b>draw 2 cards, keep 1</b>, then you may <b>build 1 district</b>.',
-    'Each character has a unique ability. Each rank has 3 characters for the host to choose from (2016 edition); ranks 4, 5, 6, 8 usually collect taxes by district color.',
-    'You cannot build 2 districts with the same name.',
-    'When someone builds 7 districts (2016 rules), the game ends at the end of that round.',
-    'Score = total district cost, +3 for all 5 colors, +4 for the first to complete, +2 for others who complete.',
-  ] : [
-    'Mỗi vòng, bắt đầu từ người giữ 👑, mỗi người bí mật chọn 1 nhân vật (2–3 người: mỗi người 2 nhân vật).',
-    'Nhân vật được gọi theo thứ tự 1 → 8 (hoặc 9). Đến lượt: <b>lấy 2 vàng</b> hoặc <b>rút 2 lá giữ 1</b>, sau đó được <b>xây 1 công trình</b>.',
-    'Mỗi nhân vật có 1 kỹ năng riêng. Mỗi số có 3 nhân vật để chủ phòng chọn bộ chơi (bản 2016); nhân vật số 4, 5, 6, 8 thường thu thuế theo màu công trình.',
-    'Không được xây 2 công trình trùng tên.',
-    'Khi có người xây đủ 7 công trình (luật 2016), game kết thúc cuối vòng đó.',
-    'Điểm = tổng giá công trình, +3 nếu đủ 5 màu, +4 người hoàn thành đầu tiên, +2 người hoàn thành sau.',
-  ];
-  return `<div class="rules box"><button class="primary" data-act="rules" style="width:100%">📜 ${tx('Xem luật đầy đủ & mẹo chơi', 'Full rules & tips')}</button>
-    <details><summary>${tx('Tóm tắt nhanh', 'Quick summary')}</summary><ul>
-    ${items.map((s) => `<li>${s}</li>`).join('\n    ')}
-  </ul></details></div>`;
 }
 
 // Trò chuyện khi đang chơi: nút trên thanh trên cùng (kèm số tin chưa đọc), bấm mới mở khung chat
@@ -982,7 +971,7 @@ function chatButton() {
   if (ui.chatSeenAt == null) ui.chatSeenAt = lastAt; // tin cũ trước khi vào trang không tính là chưa đọc
   if (ui.chatOpen) ui.chatSeenAt = lastAt;
   const unread = chat.filter((m) => m.at > ui.chatSeenAt).length;
-  return `<button class="small chat-btn ${ui.chatOpen ? 'on' : ''}" data-act="chatToggle" title="${tx('Trò chuyện', 'Chat')}">💬 <span class="tb-l">${tx('Trò chuyện', 'Chat')}</span>${unread ? `<span class="chat-badge">${unread}</span>` : ''}</button>`;
+  return `<button class="small chat-btn ${ui.chatOpen ? 'on' : ''}" data-act="chatToggle" title="${tx('Trò chuyện', 'Chat')}" aria-label="${tx('Trò chuyện', 'Chat')}">💬${unread ? `<span class="chat-badge">${unread}</span>` : ''}</button>`;
 }
 
 function renderChatPop() {
@@ -1024,19 +1013,14 @@ function renderCastPicker(r, host) {
   if (!data) return `<div class="muted">${tx('Đang tải danh sách nhân vật…', 'Loading characters…')}</div>`;
   const random = r.options.castMode !== 'custom';
   const jungle = r.options.castMode === 'jungle';
-  const mode = `<div class="row" style="margin-bottom:10px">${seg('castMode', { random: tx('🎲 Ngẫu nhiên mỗi ván', '🎲 Random each game'), jungle: tx('🌲 Luật rừng NNHP', '🌲 NNHP Jungle rule'), custom: tx('✋ Tự chọn', '✋ Custom') }, r.options.castMode || 'random', host)}
-    <span class="muted" style="font-size:12.5px">${jungle
-    ? tx('Luật rừng NNHP: <b>mỗi vòng</b> rút lại bộ nhân vật (mỗi số ngẫu nhiên 1 trong 3). Không ai biết số nào là nhân vật gì cho tới khi được gọi lộ diện — lá thấy lúc chọn mà không lấy, lá bị loại đầu vòng đều úp "?".',
-      'NNHP Jungle rule: the character set is re-drawn <b>every round</b> (each rank gets 1 of its 3 at random). Nobody knows which character a rank is until it is called and revealed — cards seen while picking but not taken, and cards removed at the start of the round, all stay "?".')
-    : random
-    ? tx('Mỗi lần bắt đầu ván, mỗi số được rút ngẫu nhiên 1 trong 3 nhân vật (số 9 có thể có hoặc không; luôn có khi đủ 8 người).',
-      'At the start of each game, each rank gets 1 of its 3 characters at random (rank 9 may or may not be used; always used with 8 players).')
-    : tx('Bấm để chọn nhân vật cho từng số.', 'Click to choose a character for each rank.')}</span></div>`;
-  // Ngẫu nhiên: giữ bí mật hoàn toàn — không liệt kê nhân vật nào, chỉ biết khi vào chơi
-  if (random) {
-    return `${mode}<div class="cast-secret">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<span class="cs-card"><b>${n}</b>?</span>`).join('')}
-      <div class="muted">🔒 ${tx('Bộ nhân vật được giữ bí mật — chỉ lộ ra khi chọn nhân vật trong ván.', 'The character set is kept secret — revealed only while picking characters in game.')}</div></div>`;
-  }
+  // 1 dòng ngắn; giải thích đầy đủ để trong tooltip
+  const why = jungle
+    ? [tx('🔒 Mỗi vòng rút lại bộ nhân vật, giữ bí mật', '🔒 Re-drawn every round, kept secret'), tx('Luật rừng NNHP: mỗi vòng rút lại bộ nhân vật (mỗi số ngẫu nhiên 1 trong 3). Không ai biết số nào là nhân vật gì cho tới khi được gọi lộ diện.', 'NNHP Jungle rule: the character set is re-drawn every round (each rank gets 1 of its 3 at random). Nobody knows which character a rank is until it is called.')]
+    : random ? [tx('🔒 Rút ngẫu nhiên mỗi ván, giữ bí mật', '🔒 Random each game, kept secret'), tx('Mỗi ván, mỗi số được rút ngẫu nhiên 1 trong 3 nhân vật (số 9 có thể có hoặc không; luôn có khi đủ 8 người). Bộ nhân vật chỉ lộ ra khi chọn trong ván.', 'Each game, each rank gets 1 of its 3 characters at random (rank 9 may or may not be used; always with 8 players). Revealed only while picking in game.')]
+      : [tx('Bấm để chọn nhân vật cho từng số', 'Click to choose a character for each rank'), ''];
+  const mode = `<div class="row">${seg('castMode', { random: tx('🎲 Ngẫu nhiên', '🎲 Random'), jungle: tx('🌲 Luật rừng NNHP', '🌲 NNHP Jungle'), custom: tx('✋ Tự chọn', '✋ Custom') }, r.options.castMode || 'random', host)}
+    <span class="muted cast-why" title="${esc(why[1])}">${why[0]}</span></div>`;
+  if (random) return mode;
   const chosen = new Set(r.options.chars || DISTRICT_DATA.baseCast);
   const rows = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((rank) => {
     const opts = data.filter((c) => c.rank === rank);
@@ -1054,35 +1038,50 @@ function renderCastPicker(r, host) {
 const sfxBtn = () => window.Sfx ? `<button class="small sfx-btn ${Sfx.musicOn ? '' : 'off'}" data-act="music" title="${Sfx.musicOn ? tx('Tắt nhạc nền', 'Music off') : tx('Bật nhạc nền', 'Music on')}" aria-pressed="${Sfx.musicOn}">🎵</button>
   <button class="small sfx-btn ${Sfx.muted ? 'off' : ''}" data-act="sfx" title="${Sfx.muted ? tx('Bật hiệu ứng âm thanh', 'Sound effects on') : tx('Tắt hiệu ứng âm thanh', 'Sound effects off')}" aria-pressed="${!Sfx.muted}">${Sfx.muted ? '🔇' : '🔊'}</button>` : '';
 
+// Thanh trên cùng gọn: logo · phòng · vòng | chat · thoại · menu. Mọi tùy chỉnh khác nằm trong menu (renderMenu)
 function renderTopbar() {
   const g = S.game;
   const r = S.room;
-  const host = r.hostId === S.you;
-  const stats = g ? `
-    <span class="stat" title="${tx('Vòng', 'Round')}">${icon('scroll')} <span class="tb-l">${tx('Vòng', 'Round')}</span> <b>${g.round}</b></span>
-    <span class="stat" title="${tx('Chồng bài', 'Deck')}">${icon('cards')} <span class="tb-l">${tx('Chồng bài', 'Deck')}</span> <b>${g.deckCount}</b></span>
-    <span class="stat tb-goal" title="${tx('Mục tiêu', 'Goal')}">${icon('city')} <span class="tb-l">${tx('Mục tiêu', 'Goal')}</span> <b>${g.target}</b> <span class="tb-l">${tx('công trình', 'districts')}</span></span>
-    ${g.taxPool !== null && g.taxPool !== undefined ? `<span class="stat" title="${tx('Kho thuế — Người thu thuế lấy hết khi lộ diện', 'Tax pool — the Tax Collector takes it all when revealed')}">${icon('taxcollector')} <span class="tb-l">${tx('Kho thuế', 'Tax pool')}</span> <b>${g.taxPool}</b></span>` : ''}`
+  const stats = g ? `<span class="stat" title="${tx('Vòng', 'Round')}">${tx('Vòng', 'Round')} <b>${g.round}</b></span>
+    <span class="stat tb-deck" title="${tx('Chồng bài', 'Deck')}">${icon('cards')}<b>${g.deckCount}</b></span>
+    ${g.taxPool !== null && g.taxPool !== undefined ? `<span class="stat" title="${tx('Kho thuế — Người thu thuế lấy hết khi lộ diện', 'Tax pool — the Tax Collector takes it all when revealed')}">${icon('taxcollector')}<b>${g.taxPool}</b></span>` : ''}`
     : `<span class="stat" title="${tx('Người chơi', 'Players')}">👥 <b>${r.members.length}</b></span>`;
-  // Rời phòng: bấm 2 lần (lần 1 chuyển đỏ, 3 giây tự trở lại) — giống nhau ở phòng chờ & trong ván
-  const live = g && g.phase !== 'ended';
-  const leaveTip = live ? tx('Rời phòng — bot sẽ chơi thay bạn', 'Leave the room — a bot will play for you') : tx('Rời phòng', 'Leave the room');
-  const leave = ui.leaveArmed
-    ? `<button class="small danger tb-leave armed" data-act="leave" title="${leaveTip}">⚠️ ${tx('Bấm lần nữa để rời', 'Tap again to leave')}</button>`
-    : `<button class="small danger tb-leave" data-act="leave" title="${leaveTip}">🚪 <span class="tb-l">${tx('Rời phòng', 'Leave')}</span></button>`;
   return `<div class="topbar">
-    <span class="title">${icon('logo')} Citadels</span>
+    <span class="title">${icon('logo')} <span class="tb-brand">Citadels</span></span>
     <span class="stat tb-room">${tx('Phòng', 'Room')} <b>${r.code}</b></span>
     ${stats}
     <span class="spacer"></span>
-    <button class="small" data-act="rules" title="${tx('Luật chơi & mẹo', 'Rules & tips')}">📜 <span class="tb-l">${tx('Luật chơi & mẹo', 'Rules & tips')}</span></button>
-    ${voiceCtl()}
-    ${chatButton()}
-    ${sfxBtn()}
-    ${langBtn()}
-    ${host && live ? `<span class="stat tb-bot"><span class="tb-l">Bot</span> ${seg('botSpeed', speeds(), r.options.botSpeed || 'normal', true)}</span>` : ''}
     ${ui.connected ? '' : `<span class="stat" style="color:var(--danger)" title="${tx('Mất kết nối', 'Disconnected')}">● <span class="tb-l">${tx('Mất kết nối', 'Disconnected')}</span></span>`}
+    ${chatButton()}
+    ${voiceCtl()}
+    <button class="small menu-btn ${ui.menuOpen ? 'on' : ''}" data-act="menu" title="${tx('Menu', 'Menu')}" aria-label="${tx('Menu', 'Menu')}" aria-expanded="${!!ui.menuOpen}">☰</button>
+  </div>${renderMenu()}`;
+}
+
+// Menu (nút ☰): luật chơi, âm thanh, ngôn ngữ, tốc độ bot, bàn 3D, rời phòng
+function renderMenu() {
+  if (!ui.menuOpen) return '';
+  const g = S.game;
+  const r = S.room;
+  const host = r.hostId === S.you;
+  const live = g && g.phase !== 'ended';
+  const on3d = ui.show3d;
+  // Rời phòng: bấm 2 lần (lần 1 chuyển đỏ, 3 giây tự trở lại) — giống nhau ở phòng chờ & trong ván
+  const leaveTip = live ? tx('Rời phòng — bot sẽ chơi thay bạn', 'Leave the room — a bot will play for you') : tx('Rời phòng', 'Leave the room');
+  const leave = ui.leaveArmed
+    ? `<button class="danger tb-leave armed" data-act="leave" title="${leaveTip}">⚠️ ${tx('Bấm lần nữa để rời', 'Tap again to leave')}</button>`
+    : `<button class="danger tb-leave" data-act="leave" title="${leaveTip}">🚪 ${tx('Rời phòng', 'Leave the room')}</button>`;
+  const row = (label, body) => `<div class="mn-row"><span class="mn-l">${label}</span>${body}</div>`;
+  return `<div class="menu-pop" role="menu">
+    <button class="mn-wide" data-act="rules">📜 ${tx('Luật chơi & mẹo', 'Rules & tips')}</button>
+    ${row(tx('Âm thanh', 'Sound'), `<span class="row">${sfxBtn()}</span>`)}
+    ${row(tx('Ngôn ngữ', 'Language'), `<div class="seg">${[['vi', 'Tiếng Việt'], ['en', 'English']].map(([v, l]) => `<button class="${ui.lang === v ? 'on' : ''}" data-act="lang" data-val="${v}">${l}</button>`).join('')}</div>`)}
+    ${g && host && live ? row(tx('Tốc độ bot', 'Bot speed'), seg('botSpeed', speeds(), r.options.botSpeed || 'normal', true)) : ''}
+    ${g ? row(tx('Bàn 3D', '3D table'), `<span class="row">${on3d ? `<button class="small" data-act="reset3d" title="${tx('Kéo để xoay, cuộn chuột / chụm 2 ngón để phóng to', 'Drag to rotate, scroll / pinch to zoom')}">↺ ${tx('Góc nhìn ban đầu', 'Reset view')}</button>` : ''}
+      <button class="small" data-act="toggle3d">${on3d ? tx('Tắt 3D', 'Turn off') : tx('Bật 3D', 'Turn on')}</button></span>`) : ''}
+    ${g ? `<div class="mn-goal muted">${icon('city')} ${tx(`Kết thúc khi có người xây đủ ${g.target} công trình`, `Ends when someone builds ${g.target} districts`)}</div>` : ''}
     ${leave}
+    ${credit()}
   </div>`;
 }
 
@@ -1115,7 +1114,7 @@ function renderLobby() {
         <span class="lbl">${tx('Kết thúc khi xây đủ', 'Game ends at')}</span>${seg('target', { 7: tx('7 công trình (chuẩn 2016)', '7 districts (2016 standard)'), 8: tx('8 công trình (ván dài)', '8 districts (long game)') }, r.options.target, host)}
         <span class="lbl">${tx('Tốc độ bot', 'Bot speed')}</span>${seg('botSpeed', speeds(), r.options.botSpeed || 'normal', host)}
       </div>
-      <div class="section-title">${tx('Bộ nhân vật', 'Character set')} <span class="hint">· ${tx('mỗi số 1 nhân vật; số 9 tùy chọn (cần từ 4 người, bắt buộc khi chơi 8 người)', '1 character per rank; rank 9 optional (needs 4+ players, required with 8 players)')}</span></div>
+      <div class="section-title" title="${tx('Mỗi số 1 nhân vật; số 9 tùy chọn (cần từ 4 người, bắt buộc khi chơi 8 người)', '1 character per rank; rank 9 optional (needs 4+ players, required with 8 players)')}">${tx('Bộ nhân vật', 'Character set')}</div>
       ${renderCastPicker(r, host)}
       ${issue ? `<div class="cast-warn">⚠️ ${issue}</div>` : ''}
       <div class="row lobby-actions">
@@ -1129,65 +1128,34 @@ function renderLobby() {
 
 function renderGame() {
   const g = S.game;
-  const r = S.room;
-  return `
-  ${renderTopbar()}
-  <div class="layout">
-    <div class="main">
-      ${renderRoundBar()}
-      ${g.phase !== 'ended' ? `<div class="main-hud">${renderMeHud(g)}</div>` : ''}
-      ${renderStage(g)}
-    </div>
-    <div class="side">
-      ${WIDE.matches ? renderSideTabs(g) : ''}
-      ${renderLastRound()}
-      ${renderMeHud(g)}
-    </div>
-  </div>${credit()}${g.phase !== 'ended' ? renderHand() : ''}${renderChatPop()}${renderPicker()}${renderTurnPopup()}${renderClock()}${WIDE.matches ? '' : renderSheet(g)}`;
+  return `${renderTopbar()}${renderStage(g)}${renderChatPop()}${renderPicker()}${renderTurnPopup()}${renderResults(g)}${renderSheet(g)}`;
 }
 
-// Màn rộng: cột phải có 2 tab Thành phố / Nhật ký (mặc định Thành phố — trước đây thành phố nằm tít dưới, không ai cuộn xuống xem).
-// Màn hẹp: 2 nút trên bàn 3D mở bảng trượt từ dưới lên (renderSheet). Chạm bảng tên người chơi trên bàn 3D → mở thành phố người đó.
+// Nhật ký / Thành phố: bảng trượt (màn rộng: ngăn kéo bên phải, màn hẹp: từ dưới lên).
+// Mở bằng 2 nút góc dưới trái bàn; bấm ghế người chơi → mở thành phố người đó.
 const WIDE = matchMedia('(min-width: 1021px)');
-WIDE.addEventListener('change', () => { ui.sheet = null; render(); });
 const logSeg = () => `<div class="seg">${[['all', tx('Tất cả', 'All')], ['key', tx('Quan trọng', 'Key events')]].map(([v, l]) =>
   `<button class="${ui.logFilter === v ? 'on' : ''}" data-act="logFilter" data-val="${v}">${l}</button>`).join('')}</div>`;
 const cityList = (g) => g.players.map((p, i) => `<div class="cc-item ${ui.cityFocus === i ? 'focus' : ''}" data-pi="${i}">${renderPlayer(p, i)}</div>`).join('');
-function renderSideTabs(g) {
-  const tab = ui.sideTab || null;
-  const tabs = [['cities', `${icon('city')} ${tx('Thành phố', 'Cities')}`], ['log', `${icon('scroll')} ${tx('Nhật ký', 'Log')}`]];
-  return `<div class="panel side-tabs"><div class="st-head">${tabs.map(([k, l]) => `<button class="st-tab ${tab === k ? 'on' : ''}" data-act="sideTab" data-val="${k}">${l}</button>`).join('')}
-    ${tab === 'log' ? logSeg() : ''}</div>
-    ${tab === 'log' ? renderLog() : tab === 'cities' ? `<div class="city-list">${cityList(g)}</div>` : ''}</div>`;
-}
 function renderSheet(g) {
   if (!ui.sheet) return '';
   const close = `<button class="small ghost sh-x" data-act="sheet" data-val="" aria-label="${tx('Đóng', 'Close')}">✕</button>`;
   const body = ui.sheet === 'log'
     ? `<div class="sh-head"><b>${icon('scroll')} ${tx('Nhật ký', 'Log')}</b>${logSeg()}${close}</div>${renderLog()}`
-    : `<div class="sh-head"><b>${icon('city')} ${tx('Thành phố', 'Cities')}</b><span class="muted">${tx('vuốt ngang để xem từng người', 'swipe to see each player')}</span>${close}</div>
+    : `<div class="sh-head"><b>${icon('city')} ${tx('Thành phố', 'Cities')}</b>${WIDE.matches ? '' : `<span class="muted">${tx('vuốt ngang để xem từng người', 'swipe to see each player')}</span>`}${close}</div>
       <div class="city-carousel">${cityList(g)}</div>`;
   return `<div class="sheet-bg" data-act="sheet" data-val=""><div class="sheet sh-${ui.sheet}" data-act="sheetStay">${body}</div></div>`;
 }
-// Bảng tên trên bàn 3D không nhận chuột (để kéo xoay / lăn phóng to cả trên bảng tên) → bấm mà không kéo,
-// trúng bảng tên nào thì mở thành phố người đó (không áp khi đang chọn công trình mục tiêu, vd. Lãnh chúa phá nhà)
-let c3Down = null;
-document.addEventListener('pointerdown', (e) => { c3Down = e.target.closest && e.target.closest('.city3d') ? [e.clientX, e.clientY] : null; }, true);
-document.addEventListener('click', (e) => {
-  if (!c3Down || ui.mode || Math.hypot(e.clientX - c3Down[0], e.clientY - c3Down[1]) > 6) return;
-  const hit = [...document.querySelectorAll('.city3d .c3-hit')].find((el) => inRect(el.getBoundingClientRect(), e.clientX, e.clientY));
-  if (hit) openCity(Number(hit.dataset.pi));
-});
-// Mở thành phố của 1 người (từ bảng tên trên bàn 3D)
+// Mở thành phố của 1 người (bấm ghế quanh bàn)
 function openCity(pi) {
   ui.cityFocus = pi;
-  if (WIDE.matches) ui.sideTab = 'cities'; else ui.sheet = 'cities';
+  ui.sheet = 'cities';
   render();
   const el = $(`.cc-item[data-pi="${pi}"]`);
   const box = el && el.parentElement;
   if (!box) return;
-  if (box.classList.contains('city-carousel')) box.scrollLeft = el.offsetLeft - box.offsetLeft - 12;
-  else box.scrollTop = el.offsetTop - box.offsetTop - 8;
+  if (WIDE.matches) box.scrollTop = el.offsetTop - box.offsetTop - 8;
+  else box.scrollLeft = el.offsetLeft - box.offsetLeft - 12;
 }
 
 // ---------- Nhật ký: nhóm theo vòng → theo lượt nhân vật, tô màu theo loại sự kiện ----------
@@ -1293,47 +1261,9 @@ function renderLog() {
   return `<div class="log">${html}</div>`;
 }
 
-// Thanh tiến trình vòng: giai đoạn hiện tại + ai đang làm gì
-function renderRoundBar() {
-  const g = S.game;
-  if (g.phase === 'ended') return '';
-  const draft = g.phase === 'draft';
-  const help = draft
-    ? tx('Mỗi người lần lượt chọn bí mật 1 nhân vật. Không ai biết ai cầm nhân vật nào cho tới khi nhân vật đó được gọi.',
-      'Each player in turn secretly picks 1 character. Nobody knows who holds which character until it is called.')
-    : tx('Nhân vật số nhỏ chơi trước. Đến số nào, người cầm nhân vật đó lộ diện và chơi lượt của mình. Chạm vào huy hiệu để xem chi tiết.',
-      'Lower ranks play first. When a rank is called, its holder reveals themselves and plays their turn. Tap a medal for details.');
-  const head = `<div class="rb-head">
-    <span class="rb-round">${tx('Vòng', 'Round')} ${g.round}</span>${S.room.options.castMode === 'jungle' ? `<span class="rb-jungle" title="${tx('Luật rừng NNHP: mỗi vòng rút lại bộ nhân vật', 'NNHP Jungle rule: the character set is re-drawn every round')}">🌲 <span class="tb-l">NNHP</span></span>` : ''}
-    <span class="ph ${draft ? 'on' : 'done'}"><b>${draft ? '1' : '✔'}</b>${tx('Chọn', 'Pick')}</span>
-    <span class="ph-arrow">›</span>
-    <span class="ph ${draft ? '' : 'on'}"><b>2</b>${tx('Gọi', 'Call')} 1→${g.maxRank || 8}</span>
-    <span class="rb-help" tabindex="0" title="${esc(help)}" aria-label="${esc(help)}">?</span>
-  </div>`;
-  return `<div class="roundbar">${head}${draft ? renderPickOrder() : renderCallOrder()}</div>`;
-}
-
-function renderPickOrder() {
-  const g = S.game;
-  const d = g.draft;
-  const multi = d.order.length > g.players.length; // 2–3 người: mỗi người chọn 2 lần
-  const seen = {};
-  return `<div class="pick-order">${d.order.map((pi, k) => {
-    const p = g.players[pi];
-    seen[pi] = (seen[pi] || 0) + 1;
-    const st = k < d.idx ? 'done' : k === d.idx ? 'cur' : 'wait';
-    const label = st === 'done' ? tx('✔ Đã chọn', '✔ Picked')
-      : st === 'cur' ? (d.awaitingDiscard ? tx('Đang úp bỏ 1 lá…', 'Discarding 1 card…') : tx('Đang chọn…', 'Picking…')) : tx('Chờ lượt', 'Waiting');
-    const ico = st === 'done' ? '✔' : st === 'cur' ? (d.awaitingDiscard ? '🂠' : '✋') : '⏳';
-    return `${k ? '<span class="po-arrow">›</span>' : ''}<div class="po ${st}" title="${esc(label)}">
-      ${avatar(p.name, { isBot: p.isBot, id: p.id })}
-      <span class="nm">${esc(p.name)}${pi === g.me ? tx(' (bạn)', ' (you)') : ''}${multi ? ` <span class="muted">×${seen[pi]}</span>` : ''}</span>
-      <span class="po-st">${ico}</span></div>`;
-  }).join('')}</div>`;
-}
-
-// Trạng thái từng nhân vật 1→8 trong vòng (dùng cho thanh tiến trình và tóm tắt vòng trước)
+// Trạng thái từng nhân vật 1→8 trong vòng (dải gọi nhân vật)
 function charStatus(g, r, history, live) {
+  if (g.phase === 'draft') return g.draft && g.draft.faceUp.includes(r) ? { st: 'out', who: '', text: tx('Bị loại công khai vòng này', 'Removed face up this round') } : { st: 'wait', who: '', text: tx('Đang chọn nhân vật', 'Characters are being picked') };
   const h = history.find((x) => x.rank === r);
   if (g.faceUp && g.faceUp.includes(r) && live) return { st: 'out', who: '', text: tx('Bị loại đầu vòng', 'Removed this round') };
   if (h) {
@@ -1364,6 +1294,7 @@ function tokDetail(g, r) {
   const marks = s.st === 'wait' || s.st === 'cur' ? charMarks(g, r) : [];
   return { s, marks, events: s.events || [] };
 }
+// Hàng huy hiệu 1→8: chỉ icon + số; chi tiết trong tooltip, chạm để mở bảng nhỏ (renderTokPop)
 function renderCallOrder() {
   const g = S.game;
   const max = g.maxRank || 8;
@@ -1373,38 +1304,20 @@ function renderCallOrder() {
     const { s, marks, events } = tokDetail(g, r);
     const tip = [`${chName(r)} — ${chDesc(r)}`, s.who && `👤 ${s.who}`, s.text, ...marks.map((m) => m[1]), ...events.map((e) => `• ${e}`)].filter(Boolean).join('\n');
     const mk = marks.map(([k, t, real]) => `<span class="tok-mk mk-${k} ${real ? 'real' : ''}">${t.split(' ')[0]}</span>`).join('');
-    const name = CHARS[r] && CHARS[r].unknown ? '?' : chName(r);
     html += `<button class="tok st-${s.st} ch-${r} ${ui.tokInfo === r ? 'open' : ''}" data-act="tokInfo" data-rank="${r}" title="${esc(tip)}" aria-label="${esc(tip)}">
-      <i class="tok-st">${TOK_ICON[s.st]}</i>${mk ? `<span class="tok-mks">${mk}</span>` : ''}
-      ${medal(r)}<span class="tok-name">${esc(name)}</span>
-      <span class="tok-who">${s.st === 'cur' ? waitDots : esc(s.who || '')}</span></button>`;
+      ${medal(r)}${mk ? `<span class="tok-mks">${mk}</span>` : ''}${TOK_ICON[s.st] ? `<i class="tok-st">${TOK_ICON[s.st]}</i>` : ''}</button>`;
   }
-  html += '</div>';
-  if (ui.tokInfo) {
-    const r = ui.tokInfo;
-    const { s, marks, events } = tokDetail(g, r);
-    const lines = [...marks.map((m) => m[1]), ...(events.length ? events : [s.text || (s.st === 'cur' ? '…' : tx('Không làm gì thêm', 'Nothing else'))])];
-    html += `<div class="tok-pop ch-${r}">${medal(r, 'sm')}<div class="tp-body"><b>${chName(r)}</b>${s.who ? ` <span class="muted">· ${esc(s.who)}</span>` : ''}
-      <div class="tp-desc">${chDesc(r)}</div>${lines.map((l) => `<div class="tp-ev">${esc(l)}</div>`).join('')}</div>
-      <button class="small ghost" data-act="tokInfo" data-rank="${r}" aria-label="${tx('Đóng', 'Close')}">✕</button></div>`;
-  }
-  return html;
+  return `${html}</div>`;
 }
-
-function renderLastRound() {
+function renderTokPop() {
   const g = S.game;
-  const lr = g.lastRound;
-  if (!lr || (g.phase !== 'draft' && g.phase !== 'ended')) return '';
-  const rows = withCast(lr.round, () => lr.history.filter((h) => h.status !== 'none').map((h) => {
-    const who = h.pi !== null ? esc(g.players[h.pi].name) : '?';
-    const what = h.status === 'killed' ? tx('💀 bị ám sát, mất lượt', '💀 assassinated, turn lost') : h.events.length ? esc(histEvents(h).join(' · ')) : tx('không làm gì thêm', 'nothing else');
-    return `<div class="lr-row">${medal(h.rank, 'sm')}<div><b>${who}</b> <span class="muted">— ${chName(h.rank)}</span><div class="lr-ev">${what}</div></div></div>`;
-  }).join(''));
-  // Thu gọn mặc định & ghi rõ "đã kết thúc" để không bị nhầm là nhân vật của vòng hiện tại
-  return `<details class="panel lastround" ${ui.lastRoundOpen ? 'open' : ''} data-toggle="lastRound">
-    <summary class="section-title">${tx(`Xem lại vòng ${lr.round}`, `Review round ${lr.round}`)} <span class="hint">· ${tx('đã kết thúc', 'finished')}</span></summary>
-    <div class="lr-note">${tx(`Đây là nhân vật của <b>vòng ${lr.round}</b> (vòng trước), không phải vòng hiện tại.`, `These are the characters of <b>round ${lr.round}</b> (previous round), not the current one.`)}</div>
-    <div class="lr">${rows}</div></details>`;
+  const r = ui.tokInfo;
+  if (!r) return '';
+  const { s, marks, events } = tokDetail(g, r);
+  const lines = [...marks.map((m) => m[1]), ...(events.length ? events : [s.text || (s.st === 'cur' ? '…' : tx('Không làm gì thêm', 'Nothing else'))])];
+  return `<div class="tok-pop ch-${r}">${medal(r, 'sm')}<div class="tp-body"><b>${chName(r)}</b>${s.who ? ` <span class="muted">· ${esc(s.who)}</span>` : ''}
+    <div class="tp-desc">${chDesc(r)}</div>${lines.map((l) => `<div class="tp-ev">${esc(l)}</div>`).join('')}</div>
+    <button class="small ghost" data-act="tokInfo" data-rank="${r}" aria-label="${tx('Đóng', 'Close')}">✕</button></div>`;
 }
 
 function renderPlayer(p, i) {
@@ -1435,50 +1348,6 @@ function renderPlayer(p, i) {
   </div>`;
 }
 
-// Ô thông tin của mình: nhân vật, vàng, bài, công trình, màu đã có, trạng thái lượt
-function renderMeHud(g) {
-  const me = g.players[g.me];
-  const t = g.turn;
-  const colors = new Set(me.city.map((c) => c.color));
-  const size = me.citySize ?? me.city.length;
-  const pct = Math.min(100, Math.round((size / g.target) * 100));
-  const d = ui.deltas[me.id];
-
-  const chars = me.chars.length ? me.chars.map((r) => {
-    // Chỉ cảnh báo khi nhân vật chưa chơi xong
-    const warn = r >= g.currentRank ? charMarks(g, r).map(([, t]) => `<span class="hud-warn" title="${esc(t)}">${t.split(' ')[0]}</span>`).join('') : '';
-    return `<div class="hud-char ch-${r}" title="${esc(chDesc(r))}">${medal(r)}<div class="hc-name">${chName(r)}</div>${warn}</div>`;
-  }).join('') : `<div class="hud-char none" title="${g.phase === 'draft' ? tx('Đang trong giai đoạn chọn nhân vật', 'Characters are being picked') : ''}"><span class="medal none">?</span></div>`;
-
-  let status = '';
-  // Trạng thái ngắn (icon + số); câu đầy đủ trong tooltip
-  let tip = '';
-  if (g.phase === 'draft') {
-    if (g.actor === g.me) { status = tx('⭐ Chọn nhân vật', '⭐ Pick'); tip = tx('Đến lượt bạn chọn nhân vật', 'Your turn to pick a character'); }
-  } else if (t && t.pi === g.me) { status = tx('⭐ Lượt bạn', '⭐ Your turn'); tip = tx('Đến lượt bạn!', 'Your turn!'); }
-  else if (g.phase === 'turns') {
-    const next = me.chars.filter((r) => r > g.currentRank && r !== g.killed).sort((a, b) => a - b)[0];
-    if (t && t.bewitched && g.players[t.pi] && me.chars.includes(t.rank)) { status = '🧙'; tip = tx('Nhân vật của bạn đang bị Phù thủy điều khiển', 'Your character is controlled by the Witch'); }
-    else if (next) { status = `⏳ ${next - g.currentRank}`; tip = tx(`Lượt bạn: số ${next} · đang gọi số ${g.currentRank} (còn ${next - g.currentRank})`, `Your turn: rank ${next} · now calling ${g.currentRank} (${next - g.currentRank} to go)`); }
-    else if (me.chars.length) { status = '✔'; tip = tx('Bạn đã chơi xong vòng này', 'You are done this round'); }
-  }
-
-  return `<div class="me-hud ${t && t.pi === g.me ? 'my-turn' : ''}">
-    <div class="hud-top">${avatar(me.name, { id: me.id })}<b class="hud-name">${me.hasCrown ? `<span class="crown">${icon('king')}</span>` : ''}${esc(me.name)}</b>
-      ${status ? `<span class="hud-status" title="${esc(tip)}">${status}</span>` : ''}</div>
-    ${chars}
-    <div class="hud-stats">
-      <div class="hs" data-gold="${me.id}" title="${tx('Vàng', 'Gold')}">${icon('gold')}<b>${me.gold}</b>${d ? `<span class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</span>` : ''}</div>
-      <div class="hs" title="${tx('Bài trên tay', 'Cards in hand')}">${icon('cards')}<b>${g.hand.length}</b></div>
-      <div class="hs" title="${tx('Công trình', 'Districts')}">${icon('city')}<b>${size}<small>/${g.target}</small></b></div>
-    </div>
-    <div class="hud-progress"><i style="width:${pct}%"></i></div>
-    <div class="hud-colors" title="${tx('Có đủ 5 màu công trình: +3 điểm', 'All 5 district colors: +3 points')}">${['yellow', 'blue', 'green', 'red', 'purple'].map((c) =>
-      `<span class="hcol c-${c} ${colors.has(c) ? 'on' : ''}" title="${colorName(c)}${colors.has(c) ? ' ✔' : tx(' — chưa có', ' — missing')}"></span>`).join('')}
-      <span class="muted">${colors.size}/5${colors.size === 5 ? ' · +3 ✔' : ''}</span></div>
-  </div>`;
-}
-
 // Bảng chọn nhân vật dạng cửa sổ, chỉ hiện khi tới lượt mình chọn
 function renderPicker() {
   const g = S.game;
@@ -1500,36 +1369,19 @@ function renderPicker() {
   </div></div>`;
 }
 
+// Bài trên tay: 1 hàng lá ngay trên khu của mình (lá chồng lên nhau khi không đủ chỗ); kéo lá sáng lên bàn để xây
+const PHONE = matchMedia('(max-width: 600px), (max-height: 500px) and (orientation: landscape)');
 function renderHand() {
   const g = S.game;
   if (g.me < 0) return '';
-  const me = g.players[g.me];
   const t = g.turn;
   const myTurn = g.phase === 'turns' && t && t.pi === g.me && !t.choosing;
-  const canBuild = myTurn && t.actionTaken && t.builds < t.maxBuilds;
-  const owned = new Set(me.city.map((c) => c.key));
-  let hint = '';
-  if (ui.mode === 'redraw') hint = tx('Chọn các lá muốn bỏ để rút lại', 'Select the cards to discard and redraw');
-  else if (ui.mode === 'lab') hint = tx('Chọn 1 lá để bỏ (nhận 2 vàng)', 'Choose 1 card to discard (gain 2 gold)');
-  else if (canBuild) hint = tx(`⬆ Kéo lá lên bàn để xây · ${t.builds}/${t.maxBuilds}`, `⬆ Drag a card onto the table to build · ${t.builds}/${t.maxBuilds}`);
-  else if (myTurn && !t.actionTaken) hint = tx('Lấy vàng hoặc rút bài trước khi xây', 'Take gold or draw cards before building');
-
-  // Xòe bài hình quạt: các lá chồng lên nhau, nghiêng dần ra hai bên
   const n = g.hand.length;
-  const cw = window.innerWidth < 600 ? 120 : 140;
-  // Màn rộng: khay bài chỉ nằm trên cột chính (chừa cột phải 414px), và chừa chỗ cho thanh điều khiển lượt
-  const wide = window.innerWidth >= 1021;
-  const dock = renderDock(g);
-  const mainEl = $('.main');
-  const trayW = (wide ? (mainEl ? mainEl.getBoundingClientRect().width : window.innerWidth - 414) : window.innerWidth) / UIZ;
-  const zf = LANDSCAPE_PHONE.matches ? 0.68 : 1; // khớp với CSS (.fan scale) khi điện thoại xoay ngang
-  const dockW = dock ? (wide ? 330 : zf < 1 ? 236 : 0) : 0; // thanh điều khiển nằm cạnh quạt bài
-  const maxW = Math.min(trayW - dockW - 40, 1000) / zf;
-  const ov = n > 1 ? Math.max(-(cw - 34), Math.min(-22, Math.floor((maxW - cw * n) / (n - 1)))) : 0;
-  const mid = (n - 1) / 2;
-  const step = Math.min(5, 40 / Math.max(n, 1));
+  const cw = PHONE.matches ? 84 : 112; // khớp CSS .hand-tray .dcard
+  const maxW = Math.min(window.innerWidth / UIZ - 24, 820);
+  const ov = n > 1 ? Math.max(-(cw - 26), Math.min(-10, Math.floor((maxW - cw * n) / (n - 1)))) : 0;
   const cards = g.hand.map((c, k) => {
-    const style = `--rot:${((k - mid) * step).toFixed(2)}deg;--arc:${Math.round((k - mid) ** 2 * 3)}px;--ov:${k ? ov : 0}px`;
+    const style = `--ov:${k ? ov : 0}px`;
     if (ui.mode === 'redraw') return cardHtml(c, { style, cls: `clickable ${ui.selected.has(c.id) ? 'selected' : ''}`, act: 'toggle', tag: ui.selected.has(c.id) ? tx('Bỏ lá này', 'Discard') : tx('Chọn để bỏ', 'Select to discard') });
     if (ui.mode === 'lab') return cardHtml(c, { style, cls: 'clickable', act: 'lab', tag: tx('Bỏ → +2 vàng', 'Discard → +2 gold') });
     // Server tính sẵn giá thực tế & lý do không xây được (Xưởng, Mỏ đá, Chuồng ngựa, Kho bí mật...)
@@ -1540,13 +1392,10 @@ function renderHand() {
     }
     return cardHtml(c, { style });
   }).join('');
-  // Màn hẹp: ô thông tin nằm trong khay bài (cột phải bị đẩy xuống cuối trang)
-  return `<div class="hand-tray ${dock ? 'has-dock' : ''}">${dock}
-    <div class="tray-hint" data-act="trayPeek" title="${tx('Bấm để xem / thu gọn bài trên tay', 'Tap to show / hide your hand')}">${icon('cards')} ${tx('Bài trên tay', 'Cards in hand')}: <b>${n}</b>${hint ? ` · ${hint}` : ''}</div>
-    <div class="fan">${cards || `<span class="tray-empty">${tx('Không có lá nào', 'No cards')}</span>`}</div></div>`;
+  return `<div class="hand-tray"><div class="fan">${cards}</div></div>`;
 }
 
-// ---------- Lượt của mình: cửa sổ lựa chọn (giống bảng chọn nhân vật) + thanh điều khiển góc dưới phải ----------
+// ---------- Lượt của mình: nút trong khu của mình (renderDock) + cửa sổ khi phải chọn mục tiêu (renderTurnPopup) ----------
 // Tên kỹ năng chủ động theo nhân vật (nhân vật không có trong danh sách: chỉ có hiệu ứng tự động)
 const SKILL = {
   assassin: ['Ám sát', 'Murder'], witch: ['Yểm bùa', 'Bewitch'], magistrate: ['Đặt lệnh bắt', 'Place warrants'], thief: ['Trộm vàng', 'Rob'],
@@ -1576,8 +1425,7 @@ function turnPopupMode(g) {
   if (t.threat && t.actionTaken) return 'threat';
   if (ui.pick.dip && ui.mode === 'diplomat') return 'diplomat';
   if (ui.abilityPopup && !t.abilityUsed) return 'ability';
-  if (!ui.turnPopupHidden && !ui.mode) return 'main';
-  return null;
+  return null; // việc thường (tài nguyên, kỹ năng, thu thuế, kết thúc) là nút trong khu của mình (renderDock)
 }
 
 function choiceCard({ act, art, title, desc, hint = '', off = false, cls = '' }) {
@@ -1677,16 +1525,13 @@ function turnLeft(g) {
   if (has('smithy') && !t.smithyUsed && me.gold >= 2) left.push('smithy');
   return left;
 }
-// Gọi mỗi lần nhận trạng thái (trước render): xong hết → đếm 1.6 giây rồi tự kết thúc lượt (bấm "Ở lại" để hủy);
-// vừa làm xong 1 việc mà vẫn còn việc → mở lại bảng lượt cho người chơi làm tiếp
+// Gọi mỗi lần nhận trạng thái (trước render): xong hết → đếm 1.6 giây rồi tự kết thúc lượt (bấm "Ở lại" để hủy)
 const AUTO_END_MS = 1600;
 function autoTurn(g) {
   const t = g && g.turn;
-  if (!g || g.phase !== 'turns' || !t || t.pi !== g.me) { cancelAutoEnd(); ui.turnSig = null; return; }
+  if (!g || g.phase !== 'turns' || !t || t.pi !== g.me) { cancelAutoEnd(); return; }
   const left = turnLeft(g);
-  const sig = `${t.actionTaken}|${t.builds}|${t.abilityUsed}|${t.labUsed}|${t.smithyUsed}|${t.incomeTaken}|${g.hand.length}`;
   if (!left.length && ui.autoEndStay !== ui.turnKey && !ui.mode) {
-    ui.turnPopupHidden = true; // cho thấy bàn chơi trong lúc đếm
     if (!ui.autoEndAt) {
       ui.autoEndAt = Date.now() + AUTO_END_MS;
       const key = ui.turnKey;
@@ -1698,9 +1543,7 @@ function autoTurn(g) {
     }
   } else {
     cancelAutoEnd();
-    if (left.length && ui.turnSig && ui.turnSig !== sig && !ui.mode) ui.turnPopupHidden = false;
   }
-  ui.turnSig = sig;
 }
 function cancelAutoEnd() { clearTimeout(ui.autoEndTimer); ui.autoEndTimer = null; ui.autoEndAt = null; }
 
@@ -1721,60 +1564,7 @@ function renderTurnPopup() {
   let extra = '';
   let foot = '';
 
-  if (mode === 'main') {
-    const has = (k) => me.city.some((c) => c.key === k);
-    const info = CHARS[t.rank];
-    const skill = skillName(t.key);
-    const cards = [];
-    if (!t.actionTaken) {
-      // Bước 1: nhận tài nguyên (bắt buộc)
-      const nDraw = has('observatory') ? 3 : 2;
-      const nKeep = has('library') ? nDraw : 1;
-      const nGold = has('goldmine') ? 3 : 2;
-      const buildable = g.hand.filter((c) => !c.noBuild && (!owned.has(c.key) || owned.has('quarry')));
-      const tip = t.bewitched ? '' : !buildable.length ? 'draw' : buildable.some((c) => c.cost <= me.gold + nGold) ? 'gold' : '';
-      cards.push(choiceCard({ act: { type: 'takeGold' }, cls: 'gold', art: icon('gold'), title: tx(`Lấy ${nGold} vàng`, `Take ${nGold} gold`),
-        desc: `${tx('Vàng', 'Gold')}: ${me.gold} → <b>${me.gold + nGold}</b>`, hint: tip === 'gold' ? tx('💡 Nên chọn: đủ tiền xây lá trên tay', '💡 Suggested: enough to build a card in hand') : '' }),
-      choiceCard({ act: { type: 'drawCards' }, cls: 'draw', off: !g.deckCount, art: icon('drawcards'), title: tx('Rút bài', 'Draw cards'),
-        desc: tx(`Rút ${nDraw} lá, giữ <b>${nKeep}</b>`, `Draw ${nDraw}, keep <b>${nKeep}</b>`), hint: tip === 'draw' ? tx('💡 Nên chọn: không còn lá nào để xây', '💡 Suggested: nothing left to build') : '' }));
-    } else if (t.maxBuilds && t.builds < t.maxBuilds) {
-      // Xây: đóng bảng để kéo lá trên tay lên bàn
-      const playable = g.hand.filter((c) => g.costs && g.costs[c.id] && !g.costs[c.id].why).length;
-      cards.push(choiceCard({ act: { type: 'turnPopupHide' }, cls: 'build', off: !playable, art: icon('build'), title: tx('Xây công trình', 'Build a district'),
-        desc: playable ? tx(`Kéo lá sáng lên bàn để xây · ${t.builds}/${t.maxBuilds}`, `Drag a glowing card onto the table · ${t.builds}/${t.maxBuilds}`) : tx('Không có lá nào xây được', 'No card you can build') }));
-    }
-    // Kỹ năng nhân vật (tùy chọn)
-    if (skill && !t.abilityUsed && !t.bewitched) {
-      const off = skillOff(g, t);
-      cards.push(choiceCard({ act: TILE_MODE[t.key] ? { type: 'mode', attrs: `data-mode="${TILE_MODE[t.key]}"` } : { type: 'abilityOpen' }, cls: `skill ch-${t.rank}`, off: !!off,
-        art: medal(t.rank, 'lg'), title: `${skill}${t.key === 'artist' ? ` ${t.beauty}/2` : ''}`, desc: off || chDesc(t.rank), hint: tx('Kỹ năng · tùy chọn', 'Ability · optional') }));
-    }
-    // Thu thuế theo màu công trình (tự động khi kết thúc lượt nếu quên)
-    if (!t.incomeTaken && !t.threat && info.color) {
-      const n = me.city.filter((c) => c.color === info.color || c.key === 'magicschool').length;
-      const why = tx(`+1 mỗi công trình ${colorName(info.color)}`, `+1 per ${colorName(info.color)} district`);
-      if (info.income === 'choose') {
-        cards.push(choiceCard({ act: { type: 'income', attrs: `data-gold="${n}"` }, cls: 'gold', art: icon('gold'), title: tx(`Thu thuế +${n} vàng`, `Collect +${n} gold`), desc: why }),
-          choiceCard({ act: { type: 'income', attrs: 'data-gold="0"' }, cls: 'draw', art: icon('cards'), title: tx(`Thu thuế +${n} lá`, `Collect +${n} cards`), desc: why }));
-      } else {
-        cards.push(choiceCard({ act: { type: 'income' }, cls: info.income === 'card' ? 'draw' : 'gold', art: icon(info.income === 'card' ? 'cards' : 'gold'),
-          title: tx(`Thu thuế +${n}${info.income === 'card' ? ' lá' : ' vàng'}`, `Collect +${n}${info.income === 'card' ? ' cards' : ' gold'}`), desc: why }));
-      }
-    }
-    // Công trình hỗ trợ: chỉ hiện khi dùng được ngay (thẻ mờ chỉ làm rối)
-    if (has('laboratory') && !t.labUsed && g.hand.length) cards.push(choiceCard({ act: { type: 'mode', attrs: 'data-mode="lab"' }, art: icon('laboratory'), title: tx('Phòng thí nghiệm', 'Laboratory'), desc: tx('Bỏ 1 lá → +2 vàng', 'Discard 1 card → +2 gold') }));
-    if (has('smithy') && !t.smithyUsed && me.gold >= 2) cards.push(choiceCard({ act: { type: 'smithy' }, art: icon('smithy'), title: tx('Lò rèn', 'Smithy'), desc: tx('Trả 2 vàng → rút 3 lá', 'Pay 2 gold → draw 3 cards') }));
-
-    title = !t.actionTaken ? tx('Bước 1 — Nhận tài nguyên', 'Step 1 — Gather resources') : tx('Bước 2 — Xây & dùng kỹ năng', 'Step 2 — Build & use abilities');
-    if (t.bewitched) sub = tx('🧙 Bạn bị yểm bùa: chỉ được nhận tài nguyên, sau đó Phù thủy chơi tiếp lượt này.', '🧙 You are bewitched: you only gather resources, then the Witch plays the rest of this turn.');
-    else if (t.threat && !t.actionTaken) sub = tx('✉️ Bạn nhận thư đe dọa — sau khi nhận tài nguyên phải chọn trả tiền hay từ chối.', '✉️ You received a threat — after gathering resources you must pay or refuse.');
-    else if (t.key === 'emperor' && !t.abilityUsed) sub = tx('👑 Phải trao vương miện trước khi kết thúc lượt.', '👑 You must give away the crown before ending your turn.');
-    else if (t.key === 'navigator') sub = tx('⚓ Nhà hàng hải không được xây trong lượt này.', '⚓ The Navigator cannot build this turn.');
-    body = cards.join('');
-    const canEnd = t.actionTaken && !t.threat;
-    foot = `<button class="small ghost" data-act="turnPopupHide">👁 ${tx('Xem bàn chơi', 'View the table')}</button>
-      ${endTurnBtn('big tp-end', canEnd, tx('Nhận tài nguyên trước', 'Gather resources first'))}`;
-  } else if (mode === 'keep') {
+  if (mode === 'keep') {
     title = tx(`Chọn ${t.keepLeft} lá để giữ`, `Choose ${t.keepLeft} card(s) to keep`);
     body = t.drawn.map((c, k) => cardHtml(c, { style: `--i:${k}`, cls: 'clickable', act: 'keep',
       tag: owned.has(c.key) ? tx('Đã có trong thành phố', 'Already in your city') : tx('Giữ lá này', 'Keep this') })).join('');
@@ -1828,35 +1618,116 @@ function renderTurnPopup() {
     ${foot ? `<div class="picker-foot">${foot}</div>` : ''}</div></div>`;
 }
 
-// Thanh điều khiển lượt của mình (góc dưới phải, cạnh quạt bài): gọn — mọi lựa chọn nằm trong bảng lượt (renderTurnPopup 'main')
-function renderDock(g) {
+// Nút việc trong lượt của mình (trước đây là các thẻ trong bảng lượt): tài nguyên → kỹ năng / thu thuế / công trình hỗ trợ → kết thúc
+function turnActions(g) {
   const t = g.turn;
-  if (g.phase !== 'turns' || !t || t.pi !== g.me || t.choosing) return '';
-  const btns = [];
-  if (ui.mode === 'redraw') {
-    btns.push(`<button class="primary" data-act="confirmRedraw" ${ui.selected.size ? '' : 'disabled'}>${tx(`Đổi ${ui.selected.size} lá`, `Redraw ${ui.selected.size}`)}</button>`, `<button data-act="cancelMode">${tx('Hủy', 'Cancel')}</button>`);
+  const me = g.players[g.me];
+  const has = (k) => me.city.some((c) => c.key === k);
+  const info = CHARS[t.rank];
+  const skill = skillName(t.key);
+  const b = (act, label, { cls = '', attrs = '', off = '', tip = '' } = {}) =>
+    `<button class="${cls}" data-act="${act}" ${attrs} ${off ? 'disabled' : ''} title="${esc(off || tip)}">${label}</button>`;
+  const out = [];
+  if (!t.actionTaken) {
+    // Bước 1: nhận tài nguyên (bắt buộc); 💡 = nên chọn
+    const owned = new Set(me.city.map((c) => c.key));
+    const nDraw = has('observatory') ? 3 : 2;
+    const nKeep = has('library') ? nDraw : 1;
+    const nGold = has('goldmine') ? 3 : 2;
+    const buildable = g.hand.filter((c) => !c.noBuild && (!owned.has(c.key) || owned.has('quarry')));
+    const tip = t.bewitched ? '' : !buildable.length ? 'draw' : buildable.some((c) => c.cost <= me.gold + nGold) ? 'gold' : '';
+    out.push(b('takeGold', `${icon('gold')} ${tx(`Lấy ${nGold} vàng`, `Take ${nGold} gold`)}`, { cls: `primary res-btn ${tip === 'gold' ? 'tip' : ''}`,
+      tip: tip === 'gold' ? tx('💡 Nên chọn: đủ tiền xây lá trên tay', '💡 Suggested: enough to build a card in hand') : `${tx('Vàng', 'Gold')}: ${me.gold} → ${me.gold + nGold}` }));
+    out.push(b('drawCards', `${icon('drawcards')} ${tx(`Rút ${nDraw} lá, giữ ${nKeep}`, `Draw ${nDraw}, keep ${nKeep}`)}`, { cls: `primary res-btn ${tip === 'draw' ? 'tip' : ''}`,
+      off: g.deckCount ? '' : tx('Hết bài', 'The deck is empty'), tip: tip === 'draw' ? tx('💡 Nên chọn: không còn lá nào để xây', '💡 Suggested: nothing left to build') : '' }));
+  }
+  // Kỹ năng nhân vật (tùy chọn)
+  if (skill && !t.abilityUsed && !t.bewitched) {
+    const attrs = TILE_MODE[t.key] ? `data-mode="${TILE_MODE[t.key]}"` : '';
+    out.push(b(TILE_MODE[t.key] ? 'mode' : 'abilityOpen', `${medal(t.rank, 'xs')} ${skill}${t.key === 'artist' ? ` ${t.beauty}/2` : ''}`, { cls: `skill-btn ch-${t.rank}`, attrs, off: skillOff(g, t), tip: chDesc(t.rank) }));
+  }
+  // Thu thuế theo màu công trình (tự động khi kết thúc lượt nếu quên)
+  if (!t.incomeTaken && !t.threat && info.color) {
+    const n = me.city.filter((c) => c.color === info.color || c.key === 'magicschool').length;
+    const why = tx(`+1 mỗi công trình ${colorName(info.color)}`, `+1 per ${colorName(info.color)} district`);
+    if (info.income === 'choose') {
+      out.push(b('income', `${icon('gold')} +${n}`, { attrs: `data-gold="${n}"`, tip: `${tx('Thu thuế bằng vàng', 'Collect as gold')} · ${why}` }),
+        b('income', `${icon('cards')} +${n}`, { attrs: 'data-gold="0"', tip: `${tx('Thu thuế bằng lá bài', 'Collect as cards')} · ${why}` }));
+    } else {
+      const card = info.income === 'card';
+      out.push(b('income', `${icon(card ? 'cards' : 'gold')} ${tx(`Thu thuế +${n}`, `Collect +${n}`)}`, { tip: why }));
+    }
+  }
+  // Công trình hỗ trợ: chỉ hiện khi dùng được ngay
+  if (has('laboratory') && !t.labUsed && g.hand.length) out.push(b('mode', `${icon('laboratory')} ${tx('Phòng thí nghiệm', 'Laboratory')}`, { attrs: 'data-mode="lab"', tip: tx('Bỏ 1 lá → +2 vàng', 'Discard 1 card → +2 gold') }));
+  if (has('smithy') && !t.smithyUsed && me.gold >= 2) out.push(b('smithy', `${icon('smithy')} ${tx('Lò rèn', 'Smithy')}`, { tip: tx('Trả 2 vàng → rút 3 lá', 'Pay 2 gold → draw 3 cards') }));
+  if (t.actionTaken) out.push(endTurnBtn('dk-end', !t.threat, tx('Xử lý thư đe dọa trước', 'Resolve the threat first')));
+  return out.join('');
+}
+
+// Khu của mình (giữa mép dưới, ngay dưới bài trên tay): nhân vật & tài nguyên | việc đang làm | nút
+function renderDock(g) {
+  const me = g.players[g.me];
+  const t = g.turn;
+  const d = ui.deltas[me.id];
+  const size = me.citySize ?? me.city.length;
+  const colors = new Set(me.city.map((c) => c.color));
+  const mine = g.phase === 'turns' && t && t.pi === g.me;
+  const now = mine ? t.rank : null;
+  // Nhân vật của mình (đang chơi trước), cảnh báo bị nhắm (ám sát, trộm...) khi chưa tới lượt
+  const chars = me.chars.length ? me.chars.slice().sort((a, b) => (a === now ? -1 : b === now ? 1 : a - b)) : [];
+  const warn = chars.filter((r) => r >= g.currentRank).flatMap((r) => charMarks(g, r).map(([, w]) => `<span class="dk-warn" title="${esc(w)}">${w.split(' ')[0]}</span>`)).join('');
+  const who = chars.length ? chars.map((r) => chName(r)).join(', ') : g.phase === 'draft' ? tx('Chưa chọn nhân vật', 'No character yet') : '';
+  const left = `<div class="dk-me">${chars.length ? medal(chars[0]) : avatar(me.name, { id: me.id })}
+    <div class="dk-who"><b>${me.hasCrown ? `<span class="crown">${icon('king')}</span>` : ''}${esc(me.name)} <span class="you">${tx('bạn', 'you')}</span></b><span>${esc(who)}${warn}</span></div>
+    <div class="dk-stats">
+      <span data-gold="${me.id}" title="${tx('Vàng', 'Gold')}">${icon('gold')}<b>${me.gold}</b>${d ? `<span class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</span>` : ''}</span>
+      <span title="${tx('Bài trên tay', 'Cards in hand')}">${icon('cards')}<b>${g.hand.length}</b></span>
+      <span class="${size >= g.target ? 'done' : ''}" title="${tx('Công trình', 'Districts')}">${icon('city')}<b>${size}</b><small>/${g.target}</small></span>
+      <span class="dk-colors" title="${tx(`Đủ 5 màu công trình: +3 điểm (đang có ${colors.size}/5)`, `All 5 district colors: +3 points (${colors.size}/5)`)}">${['yellow', 'blue', 'green', 'red', 'purple'].map((c) => `<i class="c-${c} ${colors.has(c) ? 'on' : ''}"></i>`).join('')}</span>
+    </div></div>`;
+
+  let mid = '';
+  let btns = '';
+  if (g.phase === 'draft') {
+    const dr = g.draft;
+    if (dr.options) {
+      mid = `<b class="dk-step">⭐ ${tx('Đến lượt bạn chọn nhân vật', 'Your turn to pick a character')}</b>`;
+      if (ui.pickerHidden) btns = `<button class="primary" data-act="pickerShow">${tx('Mở bảng chọn', 'Open the picker')}</button>`;
+    } else if (g.actor !== null && g.players[g.actor]) {
+      const a = g.players[g.actor];
+      mid = `<span class="muted">${tx(`Đang chờ <b>${esc(a.name)}</b> chọn nhân vật`, `Waiting for <b>${esc(a.name)}</b> to pick`)} ${waitDots}</span>`;
+    }
+  } else if (!mine) {
+    const next = me.chars.filter((r) => r > g.currentRank && r !== g.killed).sort((a, b) => a - b)[0];
+    mid = `<span class="muted">${t && t.bewitched && me.chars.includes(t.rank) ? tx('🧙 Nhân vật của bạn đang bị Phù thủy điều khiển', '🧙 Your character is controlled by the Witch')
+      : next ? `⏳ ${tx(`Chưa tới lượt bạn · còn ${next - g.currentRank} nhân vật`, `Not your turn yet · ${next - g.currentRank} to go`)}`
+        : me.chars.length ? `✔ ${tx('Bạn đã chơi xong vòng này', 'You are done this round')}` : ''}</span>`;
+  } else if (ui.autoEndAt) {
+    mid = `<b class="dk-step ok">✔ ${tx('Đã xong lượt — tự kết thúc…', 'All done — ending your turn…')}</b><div class="ae-bar"><i style="animation-duration:${AUTO_END_MS}ms"></i></div>`;
+    btns = `<button data-act="autoEndStay">✋ ${tx('Ở lại', 'Wait')}</button><button class="primary dk-end" data-act="endTurn">${tx('Kết thúc ngay', 'End now')} ➜</button>`;
   } else if (ui.mode) {
-    btns.push(`<button data-act="cancelMode">${t.key === 'artist' && t.beauty && ui.mode === 'artist' ? tx('Xong', 'Done') : tx('Hủy', 'Cancel')}</button>`);
+    mid = `<b class="dk-step">${modeHint(ui.mode) || (ui.mode === 'redraw' ? tx('Bấm các lá trên tay muốn bỏ', 'Click the cards in hand to discard') : ui.mode === 'lab' ? tx('Bấm 1 lá trên tay để bỏ lấy 2 vàng', 'Click 1 card in hand to discard for 2 gold') : '')}</b>`;
+    btns = ui.mode === 'redraw'
+      ? `<button class="primary" data-act="confirmRedraw" ${ui.selected.size ? '' : 'disabled'}>${tx(`Đổi ${ui.selected.size} lá`, `Redraw ${ui.selected.size}`)}</button><button data-act="cancelMode">${tx('Hủy', 'Cancel')}</button>`
+      : `<button data-act="cancelMode">${t.key === 'artist' && t.beauty && ui.mode === 'artist' ? tx('Xong', 'Done') : tx('Hủy', 'Cancel')}</button>`;
+  } else if (t.choosing) {
+    mid = `<b class="dk-step">${tx('Chọn lá bài muốn giữ', 'Choose the card to keep')}</b>`;
   } else {
-    btns.push(`<button class="dk-open" data-act="turnPopupShow">☰ ${!t.actionTaken ? tx('Nhận tài nguyên', 'Gather resources') : tx('Hành động', 'Actions')}</button>`);
+    const step = !t.actionTaken ? tx('Bước 1/2 · Nhận tài nguyên', 'Step 1/2 · Gather resources') : tx('Bước 2/2 · Xây & dùng kỹ năng', 'Step 2/2 · Build & use abilities');
+    const note = t.bewitched ? tx('🧙 Bị yểm bùa: chỉ nhận tài nguyên, sau đó Phù thủy chơi tiếp', '🧙 Bewitched: gather resources only, then the Witch takes over')
+      : t.threat && !t.actionTaken ? tx('✉️ Có thư đe dọa — nhận tài nguyên xong phải chọn trả hay từ chối', '✉️ A threat — after gathering you must pay or refuse')
+        : t.key === 'emperor' && !t.abilityUsed ? tx('👑 Phải trao vương miện trước khi kết thúc lượt', '👑 Give away the crown before ending your turn')
+          : t.key === 'navigator' ? tx('⚓ Nhà hàng hải không được xây lượt này', '⚓ The Navigator cannot build this turn')
+            : t.actionTaken && t.builds < t.maxBuilds ? tx(`Kéo hoặc bấm lá sáng để xây · ${t.builds}/${t.maxBuilds}`, `Drag or click a glowing card to build · ${t.builds}/${t.maxBuilds}`) : '';
+    // Gián điệp: bài vừa xem được của người bị do thám (chỉ mình thấy)
+    const spied = t.spied ? `<div class="dk-spy">🕵️ ${tx('Bài của', 'Hand of')} <b>${esc(g.players[t.spied.target].name)}</b>: ${t.spied.cards.length
+      ? t.spied.cards.map((c) => `<span class="spy-c c-${c.color}" title="${esc(cName(c))}">${icon(c.key)}</span>`).join('') : `<i>${tx('không có lá nào', 'no cards')}</i>`}</div>` : '';
+    mid = `<b class="dk-step">${step}</b>${note ? `<span class="dk-note">${note}</span>` : ''}${spied}`;
+    btns = turnActions(g);
   }
-  const hintText = modeHint(ui.mode) || (ui.mode === 'redraw' ? tx('Bấm các lá trên tay muốn bỏ', 'Click the cards in hand to discard') : ui.mode === 'lab' ? tx('Bấm 1 lá trên tay để bỏ lấy 2 vàng', 'Click 1 card in hand to discard for 2 gold')
-    : t.actionTaken && t.builds < t.maxBuilds ? tx(`⬆ Kéo lá sáng lên bàn để xây · ${t.builds}/${t.maxBuilds}`, `⬆ Drag a glowing card onto the table · ${t.builds}/${t.maxBuilds}`) : '');
-  // Gián điệp: bài vừa xem được của người bị do thám (chỉ mình thấy)
-  const spied = t.spied ? `<div class="dk-spy">🕵️ ${tx('Bài của', 'Hand of')} <b>${esc(g.players[t.spied.target].name)}</b>: ${t.spied.cards.length
-    ? t.spied.cards.map((c) => `<span class="spy-c c-${c.color}" title="${esc(cName(c))}">${icon(c.key)}</span>`).join('') : `<i>${tx('không có lá nào', 'no cards')}</i>`}</div>` : '';
-  if (ui.autoEndAt) {
-    return `<div class="turn-dock slim auto-end">
-      <div class="dk-head">${medal(t.rank, 'sm')}<b>✔ ${tx('Đã xong lượt — tự kết thúc…', 'All done — ending your turn…')}</b></div>
-      <div class="ae-bar"><i style="animation-duration:${AUTO_END_MS}ms"></i></div>
-      <div class="dk-btns"><button data-act="autoEndStay">✋ ${tx('Ở lại', 'Wait')}</button><button class="primary dk-end" data-act="endTurn">${tx('Kết thúc ngay', 'End now')} ➜</button></div>
-    </div>`;
-  }
-  return `<div class="turn-dock slim">
-    <div class="dk-head">${medal(t.rank, 'sm')}<b>${tx('Lượt của bạn', 'Your turn')} · ${chName(t.rank)}</b></div>
-    ${hintText ? `<div class="dk-hint">${hintText}</div>` : ''}${spied}
-    <div class="dk-btns">${btns.join('')}${endTurnBtn('dk-end', t.actionTaken && !t.threat)}</div>
-  </div>`;
+  return `<div class="turn-dock ${mine ? 'mine' : ''} ${ui.autoEndAt && mine ? 'auto-end' : ''}">${left}
+    <div class="dk-mid">${mid}</div>${btns ? `<div class="dk-btns">${btns}</div>` : ''}</div>`;
 }
 // Nút kết thúc lượt bấm 2 lần (như nút Rời): lần 1 chuyển đỏ "Bấm lần nữa", 3 giây không bấm lại thì thôi
 function endTurnBtn(cls, ok, tip = '') {
@@ -1865,77 +1736,30 @@ function endTurnBtn(cls, ok, tip = '') {
     ? `⚠️ ${tx('Bấm lần nữa để kết thúc', 'Tap again to end')}` : `${tx('Kết thúc lượt', 'End turn')} ➜`}</button>`;
 }
 
-function stageHead(title, sub = '', r = null) {
-  return `<div class="stage-head ${r ? 'ch-' + r : ''}">${r ? medal(r, 'lg') : ''}<div><h3>${title}</h3>${sub ? `<div class="sub">${sub}</div>` : ''}</div></div>`;
-}
-
-function renderAction() {
-  const g = S.game;
+// Kết thúc ván: cửa sổ kết quả trên bàn (bục 3 người đầu + bảng điểm); "Xem bàn" để đóng tạm
+function renderResults(g) {
+  if (g.phase !== 'ended' || ui.resultsHidden) return '';
   const host = S.room.hostId === S.you;
-
-  if (g.phase === 'ended') {
-    const top = g.results.slice(0, 3);
-    const order = [top[1], top[0], top[2]].filter(Boolean);
-    const podium = order.map((r) => {
-      const place = g.results.indexOf(r) + 1;
-      const p = g.players[r.pi];
-      return `<div class="pl p${place}">${avatar(r.name, { isBot: p.isBot, id: p.id })}<div class="nm">${esc(r.name)}</div><div class="pts">${r.total} ${tx('điểm', 'pts')}</div><div class="bar">${place}</div></div>`;
-    }).join('');
-    const rows = g.results.map((r, i) => `<tr class="${i === 0 ? 'win' : ''}">
-      <td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.base}</td><td>${r.colorBonus ? '+' + r.colorBonus : '—'}</td>
-      <td>${r.completeBonus ? '+' + r.completeBonus : '—'}</td>
-      <td title="${esc((r.extras || []).map((e) => `${extraName(e)} +${e.pts}`).join(', '))}">${r.extra ? `+${r.extra}<div class="ex">${(r.extras || []).map((e) => `${esc(extraName(e))} +${e.pts}`).join('<br>')}</div>` : '—'}</td>
-      <td><b>${r.total}</b></td></tr>`).join('');
-    return `${stageHead(tx(`🏆 ${esc(g.results[0].name)} chiến thắng!`, `🏆 ${esc(g.results[0].name)} wins!`), tx(`Game kết thúc sau ${g.round} vòng`, `Game over after ${g.round} rounds`))}
-      <div class="podium">${podium}</div>
-      <table class="results"><tr><th>#</th><th>${tx('Người chơi', 'Player')}</th><th>${tx('Công trình', 'Districts')}</th><th>${tx('Đủ 5 màu', '5 colors')}</th><th>${tx('Hoàn thành', 'Completed')}</th><th>${tx('Công trình tím', 'Unique bonus')}</th><th>${tx('Tổng', 'Total')}</th></tr>${rows}</table>
-      <div class="row" style="margin-top:16px;justify-content:flex-end">${host ? `<button class="primary big" data-act="backToLobby">${tx('Chơi ván mới ▶', 'New game ▶')}</button>` : `<span class="muted">${tx('Chờ chủ phòng bắt đầu ván mới...', 'Waiting for the host to start a new game...')}</span>`}</div>`;
-  }
-
-  const actorName = g.actor !== null ? esc(g.players[g.actor].name) : '';
-
-  if (g.phase === 'draft') {
-    const d = g.draft;
-    const faceUp = d.faceUp.length ? `<div class="group"><div class="label">${tx('Bị loại khỏi vòng này', 'Out this round')}:</div><div class="row">${d.faceUp.map((r) => `${medal(r, 'sm')} <span style="margin-right:10px">${chName(r)}</span>`).join('')}</div></div>` : '';
-    // Tới lượt mình: bảng chọn bật lên giữa màn hình (renderPicker); ở đây chỉ còn 1 dòng ngắn
-    if (d.options) {
-      return `<div class="waiting compact"><span class="pulse-dot"></span><b>${tx('⭐ Đến lượt bạn chọn nhân vật', '⭐ Your turn to pick a character')}</b>
-        ${ui.pickerHidden ? `<button class="primary" data-act="pickerShow">${tx('Mở bảng chọn nhân vật', 'Open character picker')}</button>` : ''}</div>`;
-    }
-    const a = g.players[g.actor];
-    return `<div class="waiting compact">${avatar(a.name, { isBot: a.isBot, id: a.id })}
-      <span>${tx(`Đang chờ <b>${actorName}</b> chọn nhân vật`, `Waiting for <b>${actorName}</b> to pick a character`)} ${waitDots}</span>
-      ${d.faceUp.length ? `<span class="muted fu">${tx('Bị loại', 'Out')}: ${d.faceUp.map((r) => chName(r)).join(', ')}</span>` : ''}</div>`;
-  }
-
-  const t = g.turn;
-  if (!t) return `<div class="waiting">${waitDots} ${tx('Đang xử lý...', 'Working...')}</div>`;
-  if (t.pi !== g.me) {
-    const h = g.history[g.history.length - 1];
-    const events = h && h.rank === t.rank ? h.events : [];
-    // Lượt người khác: chỉ 1 dải trạng thái mỏng; chi tiết từng việc xem ở Nhật ký
-    const last = events[events.length - 1]; // tiếng Việt: dùng để phân loại màu (noteTone)
-    const lastShow = last && histEvents(h)[events.length - 1];
-    const who = t.witched ? `<b>${actorName}</b> <span class="muted">${tx('(Phù thủy) đang chơi thay', '(Witch) is playing')}</span>` : `<b>${actorName}</b> <span class="muted">${tx('đang chơi', 'is playing')}</span>`;
-    return `<div class="turn-strip" title="${esc(chDesc(t.rank))}">${medal(t.rank, 'sm')}
-      <span>${who} <b class="ts-char">${chName(t.rank)}</b>${t.bewitched ? ` <span class="muted">· ${tx('🧙 bị yểm bùa, chỉ nhận tài nguyên', '🧙 bewitched, gathers resources only')}</span>` : ''}</span>
-      ${last ? `<span class="ts-last ${noteTone(last)}">✔ ${esc(lastShow)}</span>` : ''}
-      <span class="ts-wait">${waitDots}</span></div>`;
-  }
-
-  // ----- Lượt của mình -----
-  // Ở đây chỉ còn 1 dải ngắn: lựa chọn chính bật thành cửa sổ (renderTurnPopup),
-  // nút điều khiển nằm ở thanh góc dưới phải cạnh quạt bài (renderDock)
-  const stepText = t.choosing ? tx('Chọn lá bài muốn giữ', 'Choose the card to keep')
-    : !t.actionTaken ? (t.bewitched ? tx('🧙 Bị yểm bùa: chỉ nhận tài nguyên', '🧙 Bewitched: gather resources only') : tx('Bước 1: chọn Lấy vàng hoặc Rút bài ở thanh bên dưới', 'Step 1: choose Take gold or Draw cards below'))
-      : t.threat ? tx('✉️ Xử lý thư đe dọa', '✉️ Resolve the threat')
-      : !t.maxBuilds ? tx('Lượt này không được xây — dùng kỹ năng rồi kết thúc lượt', 'No building this turn — use your ability, then end the turn')
-      : t.builds < t.maxBuilds ? tx(`Bước 2: kéo lá sáng lên bàn để xây (${t.builds}/${t.maxBuilds}) — xây xong bấm Kết thúc lượt`, `Step 2: drag a glowing card onto the table to build (${t.builds}/${t.maxBuilds}) — then End turn`)
-        : tx('✔ Đã xây xong — bấm Kết thúc lượt', '✔ Done building — click End turn');
-  return `<div class="turn-strip mine">${medal(t.rank, 'sm')}
-    <b class="ts-char">⭐ ${tx('Lượt của bạn', 'Your turn')} — ${chName(t.rank)}</b>
-    <span class="ts-last n-build">${stepText}</span>
-</div>`;
+  const top = g.results.slice(0, 3);
+  const order = [top[1], top[0], top[2]].filter(Boolean);
+  const podium = order.map((r) => {
+    const place = g.results.indexOf(r) + 1;
+    const p = g.players[r.pi];
+    return `<div class="pl p${place}">${avatar(r.name, { isBot: p.isBot, id: p.id })}<div class="nm">${esc(r.name)}</div><div class="pts">${r.total} ${tx('điểm', 'pts')}</div><div class="bar">${place}</div></div>`;
+  }).join('');
+  const rows = g.results.map((r, i) => `<tr class="${i === 0 ? 'win' : ''}">
+    <td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.base}</td><td>${r.colorBonus ? '+' + r.colorBonus : '—'}</td>
+    <td>${r.completeBonus ? '+' + r.completeBonus : '—'}</td>
+    <td title="${esc((r.extras || []).map((e) => `${extraName(e)} +${e.pts}`).join(', '))}">${r.extra ? `+${r.extra}<div class="ex">${(r.extras || []).map((e) => `${esc(extraName(e))} +${e.pts}`).join('<br>')}</div>` : '—'}</td>
+    <td><b>${r.total}</b></td></tr>`).join('');
+  return `<div class="picker-bg"><div class="picker end-pop">
+    <div class="picker-head">${icon('trophy', '', 'width:52px;height:52px;color:var(--gold)')}<h2>${tx(`${esc(g.results[0].name)} chiến thắng!`, `${esc(g.results[0].name)} wins!`)}</h2>
+      <div class="sub">${tx(`Ván kết thúc sau ${g.round} vòng`, `Game over after ${g.round} rounds`)}</div></div>
+    <div class="podium">${podium}</div>
+    <table class="results"><tr><th>#</th><th>${tx('Người chơi', 'Player')}</th><th>${tx('Công trình', 'Districts')}</th><th>${tx('Đủ 5 màu', '5 colors')}</th><th>${tx('Hoàn thành', 'Completed')}</th><th>${tx('Công trình tím', 'Unique bonus')}</th><th>${tx('Tổng', 'Total')}</th></tr>${rows}</table>
+    <div class="picker-foot"><button class="small ghost" data-act="resultsHide">👁 ${tx('Xem bàn chơi', 'View the table')}</button>
+      ${host ? `<button class="primary big" data-act="backToLobby">${tx('Chơi ván mới ▶', 'New game ▶')}</button>` : `<span class="muted">${tx('Chờ chủ phòng bắt đầu ván mới...', 'Waiting for the host to start a new game...')}</span>`}</div>
+  </div></div>`;
 }
 
 // ---------- Cửa sổ luật chơi & mẹo ----------
@@ -2232,7 +2056,10 @@ document.addEventListener('click', (e) => {
       if (S.room) socket.emit('setAvatar', { avatar: av });
       return render();
     }
-    case 'sideTab': ui.sideTab = ui.sideTab === el.dataset.val ? null : el.dataset.val; return render();
+    case 'seat': return openCity(Number(el.dataset.pi));
+    case 'menu': ui.menuOpen = !ui.menuOpen; return render();
+    case 'results': ui.resultsHidden = false; return render();
+    case 'resultsHide': ui.resultsHidden = true; return render();
     case 'sfx': Sfx.toggle(); return render();
     case 'music': Sfx.toggleMusic(); return render();
     case 'create': {
@@ -2351,11 +2178,9 @@ document.addEventListener('click', (e) => {
     case 'lab':
       ui.mode = null;
       return send('laboratory', { cardId: Number(id) });
-    case 'mode': ui.mode = el.dataset.mode; ui.abilityPopup = false; ui.turnPopupHidden = true; ui.selected.clear(); ui.pick.dip = null; return render();
-    case 'cancelMode': ui.mode = null; ui.selected.clear(); ui.pick.dip = null; ui.turnPopupHidden = false; return render();
+    case 'mode': ui.mode = el.dataset.mode; ui.abilityPopup = false; ui.selected.clear(); ui.pick.dip = null; return render();
+    case 'cancelMode': ui.mode = null; ui.selected.clear(); ui.pick.dip = null; return render();
     case 'logFilter': ui.logFilter = el.dataset.val; return render();
-    case 'turnPopupHide': ui.turnPopupHidden = true; return render();
-    case 'turnPopupShow': ui.turnPopupHidden = false; return render();
     case 'abilityOpen': ui.abilityPopup = true; return render();
     case 'abilityClose': ui.abilityPopup = false; return render();
     case 'pickerHide': ui.pickerHidden = true; return render();
@@ -2365,11 +2190,7 @@ document.addEventListener('click', (e) => {
       render();
       if (ui.chatOpen) { const i = $('#chatInput'); if (i) i.focus(); }
       return;
-    case 'lang': return setLang(ui.lang === 'en' ? 'vi' : 'en');
-    case 'trayPeek': // khay thu gọn: bấm viên "Bài trên tay" → mở bài ra tại chỗ; bấm lần nữa → thu lại
-      if (document.body.classList.contains('tray-min')) setTrayOpen(true);
-      else if (ui.trayOpen) setTrayOpen(false);
-      return;
+    case 'lang': return setLang(el.dataset.val || (ui.lang === 'en' ? 'vi' : 'en'));
     case 'tokInfo': { const r = Number(el.dataset.rank); ui.tokInfo = ui.tokInfo === r ? null : r; return render(); }
     case 'voiceJoin': return voiceJoin();
     case 'voiceMute': return Voice.setMuted(!Voice.muted);
@@ -2383,7 +2204,10 @@ document.addEventListener('click', (e) => {
       ui.show3d = !ui.show3d;
       try { localStorage.setItem('citadels-3d', ui.show3d ? 'on' : 'off'); } catch (_) {}
       return render();
-    case 'rules': ui.rulesOpen = true; ui.rulesTab = el.dataset.tab || ui.rulesTab || 'rules'; return renderModal();
+    case 'rules':
+      ui.rulesOpen = true; ui.rulesTab = el.dataset.tab || ui.rulesTab || 'rules';
+      if (ui.menuOpen) { ui.menuOpen = false; render(); }
+      return renderModal();
     case 'rulesTab': { // đang tìm: chỉ đổi tab ưu tiên (giữ từ khóa & con trỏ trong ô tìm)
       ui.rulesTab = el.dataset.tab;
       if (!rulesQuery() || rulesQuery().length < 2) return renderModal();
@@ -2408,21 +2232,22 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// Nhớ trạng thái mở/đóng của panel "Xem lại vòng trước" qua các lần vẽ lại
-// Nhớ việc người dùng tự mở/đóng các khối <details> qua các lần vẽ lại
+// Nhớ việc người dùng tự mở/đóng các vòng trong nhật ký (<details>) qua các lần vẽ lại
 document.addEventListener('click', (e) => {
   const sum = e.target.closest('summary');
   const det = sum && sum.parentElement;
-  if (!det) return;
-  const willOpen = !det.open;
-  if (det.dataset.toggle === 'lastRound') ui.lastRoundOpen = willOpen;
-  if (det.dataset.round) ui.logOpen[det.dataset.round] = willOpen;
+  if (det && det.dataset.round) ui.logOpen[det.dataset.round] = !det.open;
+});
+// Menu đang mở: bấm ra ngoài menu → đóng
+document.addEventListener('click', (e) => {
+  if (ui.menuOpen && !e.target.closest('.menu-pop, [data-act="menu"]')) { ui.menuOpen = false; render(); }
 });
 
 document.addEventListener('keydown', (e) => {
   if ((e.key === 'm' || e.key === 'M') && window.Voice && Voice.on && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) Voice.setMuted(!Voice.muted);
   if (e.key === 'Escape' && ui.rulesOpen && rulesQuery()) { ui.rulesQuery = ''; renderModal(); const i = $('#rulesSearch'); if (i) i.focus(); }
   else if (e.key === 'Escape' && ui.rulesOpen) { ui.rulesOpen = false; renderModal(); }
+  else if (e.key === 'Escape' && ui.menuOpen) { ui.menuOpen = false; render(); }
   else if (e.key === 'Escape' && ui.chatOpen) { ui.chatOpen = false; render(); }
   else if (e.key === 'Escape' && ui.sheet) { ui.sheet = null; render(); }
   else if (e.key === 'Escape' && ui.avatarPick) { ui.avatarPick = false; render(); }

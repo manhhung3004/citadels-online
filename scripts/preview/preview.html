@@ -51,11 +51,10 @@
       Voice.on = true; Voice.peerState = () => 'connected'; Voice.speaking = new Set(['p0']);
       handlers.state(st);
     }
-    else if (which === 'homesum') setTimeout(() => { const d = document.querySelector('.home details'); if (d) d.open = true; }, 1500);
-    else if (which === 'logscroll') {
+        else if (which === 'logscroll') {
       // Kiểm tra nhật ký: giữ chỗ đang xem khi không có sự kiện mới; tự cuộn xuống khi có sự kiện mới
       // (nhật ký mặc định đóng → mở tab Nhật ký / bảng trượt Nhật ký trước)
-      if (WIDE.matches) ui.sideTab = 'log'; else ui.sheet = 'log';
+      ui.sheet = 'log';
       handlers.state(STATES.wait);
       const L = () => document.querySelector('.log');
       const atBottom = () => L().scrollHeight - L().scrollTop - L().clientHeight < 5;
@@ -94,15 +93,16 @@
         handlers.state(ST);
         const c2 = document.querySelector('.fan .dcard');
         tap(c2);
-        tap(document.querySelector('.roundbar'));
+        tap(document.querySelector('.arena'));
         r.push(!document.querySelector('.fan .dcard.hov'));
         document.title = 'TOUCHTEST ' + r.join(',');
       }, 800);
-    }    else if (which === 'lobbyleave') { handlers.state(STATES.lobby); ui.leaveArmed = true; render(); }
+    }    else if (which === 'lobbyleave') { handlers.state(STATES.lobby); ui.leaveArmed = true; ui.menuOpen = true; render(); }
     else if (which === 'lobbychat') { handlers.state(STATES.lobby); ui.chatOpen = true; render(); }
     else if (which === 'sfx') {
       // Kiểm tra: phát đủ mọi tiếng không lỗi; nút 🔊 bấm → tắt (lưu lại), bấm lần nữa → bật
       handlers.state(STATES.turn);
+      ui.menuOpen = true; render();
       const r = [];
       document.dispatchEvent(new Event('pointerdown'));
       setTimeout(() => { try {
@@ -233,14 +233,14 @@
       const st = JSON.parse(JSON.stringify(STATES.turn));
       Object.assign(st.game.turn, { actionTaken: true, threat: false });
       handlers.state(st);
-      ui.autoEndStay = ui.turnKey; cancelAutoEnd(); ui.turnPopupHidden = false; render(); // không để tự kết thúc chen vào
-      document.querySelector('.tp-end').click();
-      const r = [!sent.includes('endTurn') && !!document.querySelector('.tp-end.armed')];
+      ui.autoEndStay = ui.turnKey; cancelAutoEnd(); render(); // không để tự kết thúc chen vào
+      document.querySelector('.dk-end').click();
+      const r = [!sent.includes('endTurn') && !!document.querySelector('.dk-end.armed')];
       if (which === 'endtest') {
-        document.querySelector('.tp-end').click();
+        document.querySelector('.dk-end').click();
         r.push(sent.includes('endTurn'));
         document.title = 'ENDTEST ' + r.join(',');
-      } else { clearTimeout(ui.endTimer); ui.turnPopupHidden = which === 'dockarmed'; render(); } // giữ nút đỏ cho ảnh chụp
+      } else { clearTimeout(ui.endTimer); render(); } // giữ nút đỏ cho ảnh chụp
     }
     else if (which === 'rulessearch' || which === 'searchtest') {
       // Tìm trong Luật chơi & mẹo: không dấu vẫn ra, tô sáng, gõ không mất con trỏ, Esc xóa từ khóa
@@ -292,7 +292,6 @@
         document.title = 'AVATARTEST ' + r.join(',');
       }, 800);
     }
-    else if (which === 'sidecities') { ui.sideTab = 'cities'; handlers.state(STATES.turn); ui.turnPopupHidden = true; render(); }
     else if (which === 'sheetcities') { handlers.state(STATES.wait); setTimeout(() => openCity(1), 300); }
     else if (which === 'sheetlog') { handlers.state(STATES.wait); ui.sheet = 'log'; render(); }
     else if (which === 'uxtest') {
@@ -301,38 +300,26 @@
       const ux = JSON.parse(JSON.stringify(STATES.turn));
       Object.assign(ux.game.turn, { actionTaken: true, builds: 0, maxBuilds: Math.max(1, ux.game.turn.maxBuilds || 1) });
       ux.game.costs = Object.fromEntries(ux.game.hand.map((c) => [c.id, { cost: 1 }]));
-      ui.turnPopupHidden = true;
       handlers.state(ux);
-      ui.turnPopupHidden = true; render();
       const sent = [];
       socket.emit = (ev, a) => sent.push(a && a.type);
       const r = [];
       const $1 = (q) => document.querySelector(q);
       setTimeout(() => {
         const n = S.game.players.length;
-        if (WIDE.matches) {
-          // Mặc định đóng cả 2 tab; bấm Thành phố → mở; bấm lại → đóng
-          const closed = !$1('.side-tabs .city-list') && !$1('.side-tabs .log');
-          $1('[data-act="sideTab"][data-val="cities"]').click();
-          r.push(closed && document.querySelectorAll('.side-tabs .city-list .cc-item').length === n);
-          $1('[data-act="sideTab"][data-val="cities"]').click();
-          if ($1('.side-tabs .city-list')) r.push('not-closed');
-          $1('[data-act="sideTab"][data-val="log"]').click();
-          r.push(!!$1('.side-tabs .log') && !$1('.side-tabs .city-list'));
-          openCity(2);
-          r.push(!!$1('.side-tabs .cc-item.focus[data-pi="2"]'));
-        } else {
-          $1('[data-act="sheet"][data-val="cities"]').click();
-          r.push(document.querySelectorAll('.sheet .city-carousel .cc-item').length === n);
-          $1('.sheet .sh-head').click(); // bấm trong bảng (không phải nút) → không đóng
-          r.push(!!$1('.sheet'));
-          $1('.sheet-bg').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-          r.push(!$1('.sheet'));
-          openCity(2);
-          r.push(!!$1('.sheet .cc-item.focus[data-pi="2"]'));
-          $1('.sh-x').click();
-          r.push(!$1('.sheet'));
-        }
+        const seat = $1('.pseat');
+        const pi = seat && Number(seat.dataset.pi);
+        r.push(document.querySelectorAll('.pseat').length === n - 1);
+        seat.click();
+        r.push(document.querySelectorAll('.sheet .city-carousel .cc-item').length === n && !!$1(`.sheet .cc-item.focus[data-pi="${pi}"]`));
+        $1('.sheet .sh-head').click(); // bấm trong bảng (không phải nút) → không đóng
+        r.push(!!$1('.sheet'));
+        $1('.sheet-bg').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        r.push(!$1('.sheet'));
+        $1('[data-act="sheet"][data-val="log"]').click();
+        r.push(!!$1('.sheet .log'));
+        $1('.sh-x').click();
+        r.push(!$1('.sheet'));
         // Kéo lá xây được lên bàn → gửi 'build'
         const card = $1('.hand-tray .fan .dcard.playable');
         if (!card) { r.push('no-playable'); document.title = 'UXTEST ' + r.join(','); return; }
@@ -369,33 +356,9 @@
         }, 2000);
       }, 7000);
     }
-    else if (which === 'traymin') {
-      // Kiểm tra: cuộn khỏi bàn 3D → khay thu gọn; cuộn lại → mở; tới lượt mình (có thanh điều khiển) → luôn mở
-      handlers.state(STATES.wait);
-      // + bấm viên "Bài trên tay" khi thu gọn → mở tạm (tray-peek); bấm lại / chạm ra ngoài → thu; về bàn → hết mở tạm
-      const min = () => document.body.classList.contains('tray-min');
-      const peek = () => document.body.classList.contains('tray-peek');
-      const pill = () => document.querySelector('.hand-tray .tray-hint');
-      const r = [];
-      setTimeout(() => { r.push(!min()); window.scrollTo(0, document.body.scrollHeight); }, 1000);
-      setTimeout(() => { r.push(min()); pill().click(); }, 2000);
-      setTimeout(() => { r.push(peek() && !min()); pill().click(); }, 2400);
-      setTimeout(() => { r.push(min() && !peek()); pill().click(); }, 2800);
-      setTimeout(() => { r.push(peek()); document.querySelector('.layout').click(); }, 3200);
-      setTimeout(() => { r.push(min() && !peek()); pill().click(); }, 3600);
-      setTimeout(() => { r.push(peek()); window.scrollTo(0, 0); }, 4000);
-      setTimeout(() => { r.push(!min() && !peek()); window.scrollTo(0, document.body.scrollHeight); }, 4600);
-      setTimeout(() => { r.push(min() && !peek()); handlers.state(STATES.turn); }, 5200);
-      setTimeout(() => { r.push(!min()); handlers.state(STATES.wait); window.scrollTo(0, 0); }, 6000);
-      setTimeout(() => { r.push(!min()); document.title = 'TRAYTEST ' + r.join(','); }, 7000);
-    }
-    else if (which === 'traypeek') { // ảnh chụp: cuộn khỏi bàn rồi mở tạm khay bài
-      handlers.state(STATES.wait);
-      setTimeout(() => { window.scrollTo(0, document.body.scrollHeight); setTimeout(() => { updateTray(); document.querySelector('.hand-tray .tray-hint').click(); }, 400); }, 900);
-    }
     else if (which === 'tokinfo') { handlers.state(STATES.wait); ui.tokInfo = 1; render(); }
     else if (which === 'chat') { handlers.state(STATES.wait); ui.chatOpen = true; render(); }
-    else if (which === 'dock') { handlers.state(STATES.myturn); ui.turnPopupHidden = true; render(); }
+    else if (which === 'menu') { handlers.state(STATES.wait); ui.menuOpen = true; render(); }
     else if (which === 'logfresh') {
       // Lượt người khác: dải trạng thái mỏng + 4 dòng nhật ký cuối được đánh dấu là mới
       handlers.state(STATES.wait);
@@ -408,7 +371,7 @@
       setTimeout(() => handlers.state(STATES.wait), 1500);
       setTimeout(() => { document.title = 'LABELS=' + document.querySelectorAll('.c3-label').length; }, 3000);
     }
-    else if (!['home', 'homesum', 'logscroll', 'touchtap'].includes(which)) handlers.state(STATES[which]);
+    else if (!['home', 'logscroll', 'touchtap'].includes(which)) handlers.state(STATES[which]);
     // ?wheel=N: giả lập cuộn chuột N lần trên bàn 3D (âm = phóng to vào) để kiểm tra giới hạn phóng
     const wheelN = Number(new URLSearchParams(location.search).get('wheel') || 0);
     if (wheelN) setTimeout(() => {
@@ -423,10 +386,23 @@
         dbg.textContent = document.title = `CAM${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)} d=${p.distanceTo(s.controls.target).toFixed(1)} min=${s.controls.minDistance.toFixed(1)} max=${s.controls.maxDistance.toFixed(1)} fog=${s.scene.fog.near.toFixed(0)}-${s.scene.fog.far.toFixed(0)}`;
       }, 1500);
     }, 1500);
+    // ?dbg=.sel1,.sel2: in kích thước + màu chữ thật của phần tử lên ảnh chụp (soi lỗi bố cục)
+    const dbgSel = new URLSearchParams(location.search).get('dbg');
+    if (dbgSel) setTimeout(() => {
+      const box = document.createElement('pre');
+      box.style.cssText = 'position:fixed;left:0;bottom:0;z-index:9999;margin:0;background:#fff;color:#000;font:13px monospace;padding:6px;white-space:pre';
+      const de = document.documentElement;
+      box.textContent = [`inner=${innerWidth}x${innerHeight} zoom=${de.style.zoom || 1} html=${de.clientWidth}x${de.clientHeight}`, ...dbgSel.split(',').map((q) => {
+        const el = document.querySelector(q); if (!el) return `${q}: none`;
+        const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+        return `${q}: ${r.x.toFixed(0)},${r.y.toFixed(0)} ${r.width.toFixed(0)}x${r.height.toFixed(0)} color=${cs.color} pos=${cs.position}`;
+      })].join('\n');
+      document.body.appendChild(box);
+    }, 4500);
     // ?only3d: chỉ hiện khung 3D, phóng to để soi mô hình
     if (location.search.includes('only3d')) {
       const st = document.createElement('style');
-      st.textContent = '.topbar,.side,.main > :not(.stage),.stage-action,.stage-tools{display:none!important} .layout{grid-template-columns:1fr!important} .city3d{height:' + (new URLSearchParams(location.search).get('h') || 900) + 'px!important}';
+      st.textContent = '.topbar,.callbar,.table-seats,.stage-tools,.bottom{display:none!important}';
       document.head.appendChild(st);
     }
   </script>

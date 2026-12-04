@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Thay đổi — màn chơi: 1 bàn 3D, người chơi ngồi quanh bàn
+- Bàn 3D lấp cả màn hình, đúng 1 màn (không cuộn trang). Mỗi người chơi là 1 **ghế quanh bàn** đặt cạnh khu đất 3D của họ: tên, nhân vật đã lộ, vàng, bài, công trình, dải màu thành phố; người đang chơi viền vàng + bong bóng việc vừa làm; bấm ghế mở thành phố người đó.
+- Bỏ: cột phải (tab Thành phố / Nhật ký, ô thông tin của mình), bảng tên nổi trên cảnh 3D, thanh vòng có bước "Chọn › Gọi" và nút "?", thứ tự chọn nhân vật, khung "Xem lại vòng trước", bảng lượt che bàn.
+- Mép trên bàn: dải gọi nhân vật 1→8 (chạm để xem chi tiết) + ai đang chơi + đồng hồ lượt. Mép dưới: hàng bài trên tay + **khu của mình** (nhân vật, vàng, bài, công trình, 5 màu · bước đang làm · nút Lấy vàng / Rút bài, kỹ năng, thu thuế, công trình hỗ trợ, Kết thúc lượt).
+- Thanh trên cùng chỉ còn Chat · Thoại · ☰ Menu (luật chơi, nhạc / hiệu ứng, ngôn ngữ, tốc độ bot, bàn 3D, rời phòng). Nhật ký / Thành phố mở bằng 2 nút góc dưới trái bàn (màn rộng: ngăn kéo bên phải). Kết quả ván là cửa sổ trên bàn (có "Xem bàn chơi").
+- Trang chủ bỏ hàng 8 huy hiệu và "Tóm tắt nhanh"; phòng chờ bỏ 9 lá "?" và các đoạn giải thích (để trong tooltip). Giữ nguyên màu, hình nền, lá bài và mọi hiệu ứng (nhà 3D mọc / lún, xu bay, lật nhân vật, chia bài, kéo lá để xây).
+- Thiết kế: Figma "Citadels Online — Giao diện mới (bản duyệt)"; thêm 5 skill Figma vào `.claude/skills/`.
+
 ### Thêm — chạy trên Cloudflare Workers (gói Free), bỏ Socket.IO
 - **Cloudflare Workers + Durable Objects** (`cf/worker.js`, `wrangler.jsonc`, `npm run cf:dev` / `cf:deploy`): mỗi phòng 1 Durable Object, ván lưu vào SQLite của DO sau mỗi thay đổi, hẹn giờ bằng alarm → **deploy / khởi động lại không mất ván**. WebSocket Hibernation + `ping` tự trả lời để phòng không ai thao tác không tốn thời gian chạy. Chỉ dùng tính năng của gói Free. Hướng dẫn: `docs/DEPLOY.md` cách 4; đánh giá: `docs/design/2026-12-04-cloudflare.md`.
 - **Logic phòng tách khỏi lớp mạng** (`server/room.js`, class `Room`): dùng chung cho server Node và Cloudflare; hẹn giờ thành mốc thời gian (`botAt`, `deadlineAt`, `idleSince`) + `wake()`. `server/index.js` còn là host mỏng (Express + `ws`).
