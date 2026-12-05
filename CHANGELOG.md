@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Sửa lỗi — build trên Cloudflare hỏng từ v3.0.0
+- Lúc tăng version, `package-lock.json` bị đổi nhầm cả 3 thư viện `depd`, `encodeurl`, `ms` từ 2.0.0 lên 3.0.0 → `npm ci` báo lock không khớp, Workers Builds dừng sau 13 giây. Trả về đúng 2.0.0 (đã thử `npm ci` sạch).
+
 ### Thay đổi — tắt cấu hình deploy Render (bản v2)
 - `render.yaml` được comment toàn bộ (ghi chú cách bật lại): bản chính chạy trên Cloudflare Workers. Dịch vụ v2 đang chạy trên Render (deploy từ nhánh `main`) phải dừng bằng **Suspend** trong dashboard Render.
 
