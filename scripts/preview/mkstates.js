@@ -80,6 +80,26 @@ const galleryView = turnState.viewFor('p0');
 galleryView.players.forEach((p, i) => { p.city = kinds.slice(i * 8, i * 8 + 8); });
 
 const S = (game, started = 1) => ({ you: 'p0', room: room(started), game });
+
+// Ván mô phỏng cho view uisim: bot chơi trọn ván 2–8 người (tên dài ngắn khác nhau, bộ nhân vật ngẫu nhiên),
+// lưu trạng thái mỗi lúc tới lượt mình + rải rác lúc người khác chơi → kiểm tra bố cục ở mọi tình huống thật
+const SIM_NAMES = ['Hùng', 'Bot Arthur', 'Nguyễn Thị Minh Khai', 'Bot Merlin', 'Mai', 'Bot Elena', 'Trần Quốc Toản', 'Bot Robin'];
+const { randomCast } = require(path.join(root, 'server/cards'));
+const sim = [];
+for (const n of [2, 3, 4, 5, 6, 8]) {
+  const ps = SIM_NAMES.slice(0, n).map((name, i) => ({ id: 'p' + i, name, isBot: name.startsWith('Bot') }));
+  const chars = randomCast(n);
+  const g = new Game(ps, { chars, secretCast: n % 2 === 0 });
+  const rm = { code: 'K7QX', hostId: 'p0', options: { target: 7, botSpeed: 'normal', castMode: 'random', chars }, started: true, chat: [],
+    members: ps.map((p) => ({ ...p, online: true })) };
+  let steps = 0;
+  while (g.phase !== 'ended' && steps++ < 5000) {
+    const pi = g.currentActor();
+    if (pi === g.indexOf('p0') || steps % 9 === 0) sim.push({ you: 'p0', room: rm, game: g.viewFor('p0') });
+    g.act(pi, botAction(g, pi));
+  }
+  sim.push({ you: 'p0', room: rm, game: g.viewFor('p0') });
+}
 fs.writeFileSync(out, 'window.STATES = ' + JSON.stringify({
   turn: S(turnState.viewFor('p0')),
   myturn: S(startState.viewFor('p0')),
@@ -95,5 +115,5 @@ fs.writeFileSync(out, 'window.STATES = ' + JSON.stringify({
   alt: { you: 'p0', room: room(1, ALT), game: altWait.viewFor('p0') },
   threat: { you: 'p0', room: room(1, ALT), game: threatState.viewFor('p0') },
   peek: { you: 'p0', room: room(1, ALT), game: peekState.viewFor('p0') },
-}) + ';\nwindow.CARDS = ' + JSON.stringify(cardsData()) + ';\n');
+}) + ';\nwindow.CARDS = ' + JSON.stringify(cardsData()) + ';\nwindow.SIM = ' + JSON.stringify(sim) + ';\n');
 console.log('Đã sinh trạng thái mẫu →', out);

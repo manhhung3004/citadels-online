@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Sửa lỗi — giao diện bàn chơi trên điện thoại, kiểm tra bằng ván mô phỏng
+- Lá bài trên tay luôn cao bằng nhau: tên công trình tối đa 2 dòng trong dải tên cao cố định, nhãn màu ("THƯƠNG MẠI") 1 dòng; nhãn lý do trên lá (vd. "Nhà hàng hải không được xây") không thò ra mép màn.
+- Bàn 6–8 người: ghế gọn hơn; điện thoại dọc là 1 hàng ghế vuốt ngang (không đẩy bàn xuống đè lá bài / khu của mình); điện thoại ngang ghế thành thẻ nhỏ không chồng nhau. Nút trong khu của mình không bị bóp chữ.
+- Kiểm tra giao diện tự động: `npm run preview` sinh thêm 6 ván bot chơi trọn (2–8 người, tên dài, bộ nhân vật ngẫu nhiên, ~380 trạng thái); view `uisim` vẽ từng trạng thái và kiểm lỗi JS, tràn ngang, phần tử ra ngoài màn, lá bài lệch chiều cao, ghế chồng nhau / đè lá bài / khu của mình, chữ trong nút bị cắt. `scripts/preview/uisim.ps1` chạy ở 7 cỡ màn (điện thoại dọc/ngang, iPad, laptop, 1920) — hiện đạt cả 7. View `sim<số>` để chụp đúng trạng thái bị báo lỗi.
+
 ### Sửa lỗi — ván có bot đứng im trên Cloudflare
 - Trên Cloudflare, bot tới lượt có thể không bao giờ hành động (ván đứng im, không phản hồi): mốc hẹn `botAt` là số lẻ phần ms, alarm chạy theo ms nguyên đúng/sớm hơn mốc → `wake()` tưởng chưa tới giờ, alarm đặt lại trùng giờ alarm đang chạy nên bị xóa. Sửa: mốc hẹn luôn là ms nguyên, `wake()` nới 50 ms (`WAKE_SLACK`), Durable Object không bao giờ đặt alarm vào mốc đã qua (`Date.now() + 20`). Test mới: alarm sớm 3 ms vẫn cho bot đi.
 

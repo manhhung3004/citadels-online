@@ -908,7 +908,7 @@ function renderSeats(g) {
   const picked = g.phase === 'draft' && d ? new Set(d.order.slice(0, d.idx)) : null;
   const targets = new Set(skillMarks(g).map((m) => m.target));
   const last = lastTurnEvent(g);
-  return `<div class="table-seats">${g.players.map((p, i) => {
+  return `<div class="table-seats ${n >= 6 ? 'many' : ''}">${g.players.map((p, i) => {
     const rel = (i - me + n) % n;
     if (rel === 0 && g.me >= 0) return '';
     const a = (rel / n) * Math.PI * 2;

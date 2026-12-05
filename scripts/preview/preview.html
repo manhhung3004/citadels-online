@@ -33,6 +33,7 @@
     DISTRICT_DATA = window.CARDS;
     const tabM = which.match(/^rules-([a-z]+)$/);
     if (tabM) { handlers.state(STATES.turn); ui.rulesOpen = true; ui.rulesTab = tabM[1]; renderModal(); }
+    else if (/^sim\d+$/.test(which)) { ui.show3d = false; handlers.state(SIM[+which.slice(3)]); } // 1 trạng thái ván mô phỏng (số # trong báo lỗi uisim)
     else if (which === 'warlord') { handlers.state(STATES.turn); ui.mode = 'warlord'; render(); }
     else if (which === 'fx') {
       // Giả lập: lá bài đang được rê chuột + nhân vật vừa lộ diện (lật 3D)
@@ -340,6 +341,48 @@
         r.push(!sent.includes('build'));
         document.title = 'UXTEST ' + r.join(',');
       }, 1200);
+    }
+    else if (which === 'uisim') {
+      // Ván mô phỏng (window.SIM, mkstates.js): vẽ từng trạng thái thật bằng giao diện thật rồi tự kiểm tra bố cục.
+      // Tắt 3D (bàn phẳng) — chỉ kiểm DOM, không phụ thuộc WebGL. Kết quả ghi vào tiêu đề (cả khung device.html bên ngoài).
+      ui.show3d = false;
+      const errs = [];
+      window.addEventListener('error', (e) => errs.push(e.message));
+      const W = innerWidth, H = innerHeight;
+      const box = (el) => el.getBoundingClientRect();
+      const hit = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) > 6;
+      const vis = (el) => el.offsetParent !== null || getComputedStyle(el).position === 'fixed';
+      const all = (q) => [...document.querySelectorAll(q)].filter(vis);
+      const fails = {};
+      const detail = {};
+      const bad = (k, i, d) => { (fails[k] = fails[k] || []).push(i); if (d && !detail[k]) detail[k] = d; };
+      const rr = (r) => `${r.left | 0},${r.top | 0} ${r.width | 0}x${r.height | 0}`;
+      try { parent.document.title = document.title = 'UISIM đang chạy'; } catch (_) {}
+      SIM.forEach((st, i) => {
+        const e0 = errs.length;
+        try { handlers.state(JSON.parse(JSON.stringify(st))); } catch (e) { bad('lỗi JS: ' + e.message, i); return; }
+        if (errs.length > e0) bad('lỗi JS: ' + errs[errs.length - 1], i);
+        if (document.documentElement.scrollWidth > W + 1) { const o = [...document.body.querySelectorAll('*')].find((el) => box(el).right > W + 1 && vis(el) && !el.closest('[style*=overflow], .hand-tray')); bad('tràn ngang', i, o && (o.className || o.tagName) + ' ' + rr(box(o))); }
+        // Ra ngoài màn hình
+        for (const q of ['.topbar', '.cb-row', '.turn-dock', '.pseat', '.dk-btns button', '.picker']) {
+          for (const el of all(q)) { if (el.parentElement && el.parentElement.scrollWidth > el.parentElement.clientWidth + 1 && getComputedStyle(el.parentElement).overflowX === 'auto') continue; const r = box(el); if (r.left < -1 || r.right > W + 1 || r.top < -1 || (q !== '.picker' && r.bottom > H + 1)) { bad(`${q} ra ngoài màn`, i, rr(r)); break; } }
+        }
+        // Lá bài trên tay cùng chiều cao (đỉnh thẳng hàng)
+        const hs = all('.hand-tray .dcard').map((c) => c.offsetHeight);
+        if (hs.length > 1 && Math.max(...hs) - Math.min(...hs) > 1) bad('lá bài lệch chiều cao', i);
+        // Ghế không chồng nhau, không đè dải gọi / khu của mình / lá bài
+        const seats = all('.pseat').map(box);
+        seats.forEach((a, k) => { for (let j = k + 1; j < seats.length; j++) if (hit(a, seats[j])) bad('ghế chồng nhau', i, `n=${S.game.players.length} [${rr(a)}] [${rr(seats[j])}]`); });
+        for (const q of ['.cb-row', '.turn-dock', '.hand-tray .dcard']) for (const el of all(q)) if (seats.some((s) => hit(s, box(el)))) { bad(`ghế đè ${q}`, i); break; }
+        // Chữ trong nút bị cắt
+        // Đo chính chữ trong nút (Range không tính ::after — vd. huy hiệu 💡 cố ý thò ra mép)
+        const textW = (b) => { const r = document.createRange(); r.selectNodeContents(b); const cs = getComputedStyle(b); return { w: r.getBoundingClientRect().width, room: b.getBoundingClientRect().width - (parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)) * UIZ }; }; // px CSS × zoom màn rộng
+        for (const b of all('.dk-btns button, .topbar button')) if (textW(b).w > textW(b).room + 1) { bad('chữ trong nút bị cắt', i, `"${b.textContent.trim()}" ${textW(b).w | 0}>${textW(b).room | 0}`); break; }
+      });
+      const keys = Object.keys(fails);
+      const res = `UISIM ${W}x${H} ${SIM.length} trạng thái · ${keys.length ? 'LỖI ' + keys.map((k) => `${k} ×${fails[k].length} (#${fails[k].slice(0, 3).join(',')}${detail[k] ? ' · ' + detail[k] : ''})`).join(' | ') : 'OK'}`;
+      document.title = res;
+      try { parent.document.title = res; } catch (_) { /* không trong khung */ }
     }
     else if (which === 'resizetest') {
       // Vẽ lại giao diện (canvas 3D chuyển sang ô mới) không được làm canvas đổi kích thước / cấp phát lại bộ đệm
