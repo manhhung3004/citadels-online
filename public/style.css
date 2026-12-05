@@ -1404,7 +1404,7 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
 
 /* Mép dưới: hàng bài (đè lên mép bàn) + khu của mình */
 .bottom {
-  position: relative; z-index: 6; flex: none; display: flex; flex-direction: column; align-items: center;
+  position: relative; z-index: 6; flex: none; display: grid; grid-template-columns: minmax(0, max-content); justify-content: center; /* 1 cột rộng = max(hàng bài, nội dung khu của mình), không quá bề ngang màn */
   margin-top: calc(-1 * var(--hand-over)); padding: 0 12px calc(10px + env(safe-area-inset-bottom)); pointer-events: none;
 }
 .bottom > * { pointer-events: auto; }
@@ -1439,32 +1439,32 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
 .hand-tray .dcard .tag { bottom: auto; top: -11px; font-size: 10.5px; padding: 1px 8px; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; } /* lý do dài (Nhà hàng hải…) không thò ra mép màn — câu đủ ở khu của mình */
 
 .turn-dock {
-  position: relative; z-index: 1; width: min(1120px, 100%); display: flex; align-items: center; gap: 14px;
-  padding: 10px 12px 10px 14px; border-radius: 18px; background: var(--wood); border: 1px solid #3d4a6b; box-shadow: var(--slab);
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 12px;
+  padding: 6px 8px 6px 6px; border-radius: 16px; background: var(--wood); border: 1px solid #3d4a6b; box-shadow: 0 8px 24px #000a, inset 0 1px 0 #ffffff12;
 }
-.turn-dock.mine { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 30px #e8b54f44, var(--slab); }
+.turn-dock.mine { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 22px #e8b54f33, 0 8px 24px #000a; }
 .turn-dock.auto-end { border-color: var(--ok); }
-.dk-me { display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; }
-.dk-me > .medal, .dk-me > .avatar { width: 44px; height: 44px; }
+.dk-me { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.dk-me > .medal, .dk-me > .avatar { width: 34px; height: 34px; }
 .dk-who { display: flex; flex-direction: column; min-width: 0; max-width: 180px; }
-.dk-who b { display: flex; align-items: center; gap: 5px; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-who b { display: flex; align-items: center; gap: 5px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-who b .crown { color: var(--gold); display: inline-flex; }
-.dk-who .you { font-size: 10px; font-weight: 800; color: #2a1a05; background: var(--gold); border-radius: 99px; padding: 0 6px; }
-.dk-who > span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-who > span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-warn { margin-left: 6px; font-size: 13px; }
-.dk-stats { margin-left: 4px; padding-left: 14px; border-left: 1px solid var(--line); }
+.dk-stats { margin-left: 2px; padding-left: 12px; border-left: 1px solid var(--line); gap: 10px; font-size: 13px; }
 .dk-stats .dk-colors { gap: 3px; }
-.dk-colors i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); opacity: .2; }
+.dk-colors i { width: 8px; height: 8px; border-radius: 2px; background: var(--c); opacity: .2; }
 .dk-colors i.on { opacity: 1; box-shadow: 0 0 6px color-mix(in srgb, var(--c) 70%, transparent); }
-.dk-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.dk-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; padding-left: 12px; border-left: 1px solid var(--line); }
+.dk-mid:empty { display: none; }
 .dk-mid > b, .dk-mid > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dk-step { color: var(--gold-hi); font-size: 12.5px; }
+.dk-step { color: var(--gold-hi); font-size: 12px; }
 .dk-step.ok { color: #c8f5d2; }
 .dk-note { color: #ffcf8a; font-size: 12px; }
 .dk-spy { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .dk-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 62%; }
-.dk-btns button { flex-shrink: 0; padding: 8px 12px; font-size: 13.5px; white-space: nowrap; } /* không co nhỏ hơn chữ — thiếu chỗ thì xuống hàng */
-.dk-btns .ic { font-size: 17px; }
+.dk-btns button { flex-shrink: 0; padding: 6px 12px; font-size: 13px; white-space: nowrap; } /* không co nhỏ hơn chữ — thiếu chỗ thì xuống hàng */
+.dk-btns .ic { font-size: 15px; }
 .dk-btns .medal.xs { width: 20px; height: 20px; }
 .res-btn { position: relative; }
 .res-btn.tip::after { content: '💡'; position: absolute; top: -9px; right: -6px; font-size: 12px; line-height: 1; background: #1b2236; border: 1px solid var(--gold); border-radius: 99px; padding: 3px 4px; }
@@ -1534,7 +1534,7 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
   .dk-who b { display: none; } /* tên mình: thừa trên điện thoại */
   .dk-stats { margin-left: auto; padding-left: 8px; gap: 8px; font-size: 12.5px; }
   .dk-stats .dk-colors { display: none; }
-  .dk-mid { flex: 1 1 100%; }
+  .dk-mid { flex: 1 1 100%; padding-left: 0; border-left: 0; }
   .dk-mid.minor { display: none; }
   .dk-btns { justify-content: center; }
   .dk-btns button { flex: 0 0 auto; padding: 9px 11px; font-size: 13px; }
@@ -1565,9 +1565,9 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
   .dk-me > .medal, .dk-me > .avatar { width: 32px; height: 32px; }
   .dk-who, .dk-stats .dk-colors { display: none; }
   .dk-stats { margin: 0; padding: 0; border: 0; gap: 8px; font-size: 12.5px; }
-  .dk-mid { font-size: 12px; }
+  .dk-mid { flex: 1 1 auto; font-size: 12px; } /* không lấy cỡ 200px của máy tính bảng: khung ôm nội dung sẽ ép chữ xuống nhiều dòng */
   .dk-mid.minor { display: none; }
-  .dk-btns { flex-wrap: nowrap; max-width: none; margin-left: auto; }
+  .dk-btns { flex: none; flex-wrap: nowrap; max-width: none; margin-left: auto; } /* vừa số nút (không lấy 100% của máy tính bảng) */
   .dk-btns button { padding: 6px 9px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .tok, .pseat { transition: none; } .pseat.target::after { animation: none; } }

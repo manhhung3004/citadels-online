@@ -9,6 +9,7 @@
   const f = document.getElementById('f');
   f.style.width = (q.get('w') || 390) + 'px';
   f.style.height = (q.get('h') || 844) + 'px';
-  f.src = 'preview.html' + (q.get('lang') ? '?lang=' + q.get('lang') : '') + location.hash;
+  q.delete('w'); q.delete('h'); // còn lại (lang, dbg…) chuyển tiếp cho preview.html
+  f.src = 'preview.html' + (q.toString() ? '?' + q : '') + location.hash;
 </script>
 </body></html>

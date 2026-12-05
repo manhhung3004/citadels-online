@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Thay đổi — khu của mình gọn hơn
+- Khung thông tin của mình ở mép dưới không còn trải dài 1120px: rộng vừa nội dung (ít nhất bằng hàng bài), căn giữa; thấp hơn (huy hiệu 34px, chữ nhỏ lại, vạch chia giữa các phần, bóng nhẹ); bỏ nhãn "bạn". Lúc chờ lượt chỉ còn 1 dải ngắn; tới lượt thì dài vừa đủ cho các nút.
+- Điện thoại ngang: dòng bước + bài Gián điệp xem được không còn bị ép xuống 3 dòng (cột nút vừa số nút).
+- Công cụ xem trước: `device.html` chuyển tiếp `?dbg=`… cho khung điện thoại.
+
 ### Sửa lỗi — chọn nhân vật trên điện thoại dọc
 - Bảng chọn nhân vật (và bảng chọn mục tiêu của Sát thủ / Kẻ trộm…) trên điện thoại dọc thành danh sách: chân dung nhỏ + số bên trái, tên + kỹ năng bên phải, mỗi hàng cao theo nội dung. Trước: 3 lá dọc / hàng, tên xuống 2–3 dòng, mọi lá kéo cao bằng lá dài nhất, hàng 2 bị khuất phải cuộn. Màn ngang / máy tính giữ nguyên dạng lá.
 - Công cụ xem trước: `?dbg=` in thêm display / padding / min-height và tự xuống dòng.

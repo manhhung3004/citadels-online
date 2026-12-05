@@ -1692,7 +1692,7 @@ function renderDock(g) {
   const warn = chars.filter((r) => r >= g.currentRank).flatMap((r) => charMarks(g, r).map(([, w]) => `<span class="dk-warn" title="${esc(w)}">${w.split(' ')[0]}</span>`)).join('');
   const who = chars.length ? chars.map((r) => chName(r)).join(', ') : g.phase === 'draft' ? tx('Chưa chọn nhân vật', 'No character yet') : '';
   const left = `<div class="dk-me">${chars.length ? medal(chars[0]) : avatar(me.name, { id: me.id })}
-    <div class="dk-who"><b>${me.hasCrown ? `<span class="crown">${icon('king')}</span>` : ''}${esc(me.name)} <span class="you">${tx('bạn', 'you')}</span></b><span>${esc(who)}${warn}</span></div>
+    <div class="dk-who"><b>${me.hasCrown ? `<span class="crown">${icon('king')}</span>` : ''}${esc(me.name)}</b><span>${esc(who)}${warn}</span></div>
     <div class="dk-stats">
       <span data-gold="${me.id}" title="${tx('Vàng', 'Gold')}">${icon('gold')}<b>${me.gold}</b>${d ? `<span class="delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</span>` : ''}</span>
       <span title="${tx('Bài trên tay', 'Cards in hand')}">${icon('cards')}<b>${g.hand.length}</b></span>
