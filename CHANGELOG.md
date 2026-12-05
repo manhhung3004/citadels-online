@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Sửa lỗi — trỏ chuột vào lá bài bị giật, lá dính liền nhau
+- Trỏ vào lá trên tay: trước đây lá hiện thêm mô tả làm hàng bài cao lên → vùng bàn co lại 30–95px → bàn 3D đổi kích thước (nháy) mỗi lần trỏ; lá bên cạnh bị đẩy bằng `margin` làm cả hàng lệch, con trỏ nhảy sang lá khác. Giờ quạt bài giữ nguyên chiều cao (`lockFan`), mô tả mở dần, lá chỉ animate `transform` (lá khác tối đi bằng lớp phủ đổi `opacity` thay cho `filter`), không đẩy lá bên cạnh. View tự kiểm `hovtest` (trỏ lần lượt 24 lá, bố cục không được xê dịch).
+- Lá trên tay cách nhau 6px khi đủ chỗ (trước luôn chồng ≥10px); hết chỗ mới chồng lên nhau.
+- Bong bóng "vừa làm gì" của ghế sát mép bám mép ghế phía trong (không thò ra ngoài màn). Bàn 6–8 người khi vùng bàn thấp (laptop 720p, khu của mình 2 hàng nút): ghế gọn hơn, không chồng nhau.
+
 ### Sửa lỗi — giao diện bàn chơi trên điện thoại, kiểm tra bằng ván mô phỏng
 - Lá bài trên tay luôn cao bằng nhau: tên công trình tối đa 2 dòng trong dải tên cao cố định, nhãn màu ("THƯƠNG MẠI") 1 dòng; nhãn lý do trên lá (vd. "Nhà hàng hải không được xây") không thò ra mép màn.
 - Bàn 6–8 người: ghế gọn hơn; điện thoại dọc là 1 hàng ghế vuốt ngang (không đẩy bàn xuống đè lá bài / khu của mình); điện thoại ngang ghế thành thẻ nhỏ không chồng nhau. Nút trong khu của mình không bị bóp chữ.

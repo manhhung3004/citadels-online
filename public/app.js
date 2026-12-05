@@ -520,13 +520,19 @@ function fanHit(fan, x) {
   return null;
 }
 
+// Lá đang trỏ hiện thêm mô tả (cao lên): giữ nguyên chiều cao quạt bài → khu dưới không cao lên, bàn 3D không đổi cỡ (= nháy)
+function lockFan(el) {
+  const f = el.closest('.hand-tray .fan');
+  if (f && !f.style.height) f.style.height = `${f.offsetHeight}px`;
+}
+
 function setHov(el) {
   if (hov.el === el) return;
   if (hov.el) hov.el.classList.remove('hov');
   hov.el = el;
   hov.key = el ? el.dataset.k : null;
   hov.base = el ? el.getBoundingClientRect() : null;
-  if (el) el.classList.add('hov');
+  if (el) { lockFan(el); el.classList.add('hov'); }
 }
 
 function updateHov() {
@@ -655,6 +661,7 @@ function restoreHov() {
   const old = hov.el;
   hov.el = null;
   if (!el) { hov.key = null; return; }
+  lockFan(el);
   el.classList.add('hov', 'snap');
   if (old) for (const v of ['--rx', '--ry', '--mx', '--my']) el.style.setProperty(v, old.style.getPropertyValue(v));
   hov.el = el;
@@ -923,7 +930,8 @@ function renderSeats(g) {
     else if (picked) role = picked.has(i) ? tx('Đã chọn', 'Picked') : tx('Chờ chọn', 'Waiting');
     else role = p.chars.map((c) => chName(c)).join(', ') || tx('Chưa lộ', 'Hidden');
     // Lượt người khác: việc vừa làm hiện thành bong bóng dưới ghế (chi tiết xem Nhật ký)
-    const ev = active && last ? `<div class="ps-ev ts-last ${last.tone}">${esc(last.text)}</div>` : '';
+    const side = Math.sin(a) > 0.3 ? 'r' : Math.sin(a) < -0.3 ? 'l' : ''; // ghế sát mép: bong bóng bám mép ghế phía trong bàn
+    const ev = active && last ? `<div class="ps-ev ts-last ${last.tone} ${side}">${esc(last.text)}</div>` : '';
     const slots = Math.max(g.target, p.city.length);
     const city = Array.from({ length: slots }, (_, k) => `<i class="${p.city[k] ? `c-${p.city[k].color}` : ''}"></i>`).join('');
     return `<div class="pseat ${active ? 'active' : ''} ${targets.has(i) ? 'target' : ''}" style="${pos}" data-act="seat" data-pi="${i}"
@@ -1383,7 +1391,7 @@ function renderHand() {
   const n = g.hand.length;
   const cw = PHONE.matches ? 84 : 112; // khớp CSS .hand-tray .dcard
   const maxW = Math.min(window.innerWidth / UIZ - 24, 820);
-  const ov = n > 1 ? Math.max(-(cw - 26), Math.min(-10, Math.floor((maxW - cw * n) / (n - 1)))) : 0;
+  const ov = n > 1 ? Math.max(-(cw - 26), Math.min(6, Math.floor((maxW - cw * n) / (n - 1)))) : 0; // đủ chỗ: cách 6px
   const cards = g.hand.map((c, k) => {
     const style = `--ov:${k ? ov : 0}px`;
     if (ui.mode === 'redraw') return cardHtml(c, { style, cls: `clickable ${ui.selected.has(c.id) ? 'selected' : ''}`, act: 'toggle', tag: ui.selected.has(c.id) ? tx('Bỏ lá này', 'Discard') : tx('Chọn để bỏ', 'Select to discard') });

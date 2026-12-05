@@ -342,6 +342,30 @@
         document.title = 'UXTEST ' + r.join(',');
       }, 1200);
     }
+    else if (which === 'hovtest') {
+      // Trỏ chuột lần lượt từng lá trên tay (tay toàn lá tím, mô tả dài): bố cục không được xê dịch
+      // (chiều cao khu dưới / bàn, vị trí các lá), lá đang trỏ hiện mô tả
+      ui.show3d = false;
+      handlers.state(STATES.purple);
+      const cards = () => [...document.querySelectorAll('.hand-tray .fan .dcard')]; // tìm lại mỗi bước (giao diện có thể vẽ lại)
+      const snap = () => JSON.stringify([$('.bottom').offsetHeight, $('.arena').offsetHeight, cards().map((c) => c.offsetLeft)]);
+      let s0, bad = [];
+      let k = 0;
+      const step = () => {
+        if (k === cards().length) { document.title = `HOVTEST ${k} lá · ${bad.length ? 'LỖI ' + bad.join(' | ') : 'OK'}`; return; }
+        const c = cards()[k], b = c.getBoundingClientRect();
+        document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: b.left + 8, clientY: b.bottom - 40 }));
+        updateHov(); // Edge headless gọi requestAnimationFrame thất thường
+        setTimeout(() => {
+          if (!c.classList.contains('hov')) bad.push(`#${k} không nhô (đang nhô #${cards().findIndex((x) => x.classList.contains('hov'))}, trỏ trúng ${(document.elementFromPoint(b.left + 8, b.bottom - 40) || {}).className})`);
+          else if (c.querySelector('.ds') && (c.classList.add('snap'), getComputedStyle(c.querySelector('.ds')).opacity) !== '1') // .snap: đọc giá trị cuối, không chờ transition bad.push(`#${k} không hiện mô tả`);
+          c.classList.remove('snap');
+          if (snap() !== s0) bad.push(`#${k} xê dịch ${snap()} ≠ ${s0}`);
+          k++; step();
+        }, 350);
+      };
+      setTimeout(() => { s0 = snap(); step(); }, 800);
+    }
     else if (which === 'uisim') {
       // Ván mô phỏng (window.SIM, mkstates.js): vẽ từng trạng thái thật bằng giao diện thật rồi tự kiểm tra bố cục.
       // Tắt 3D (bàn phẳng) — chỉ kiểm DOM, không phụ thuộc WebGL. Kết quả ghi vào tiêu đề (cả khung device.html bên ngoài).

@@ -1393,6 +1393,8 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
 .ps-ev.n-attack { color: #ffb3a8; border-color: #8a3a30; }
 .ps-ev.n-build { color: var(--gold-hi); border-color: var(--gold-dk); }
 .ps-ev.n-gain { color: #9cf0a8; border-color: #3f6b37; }
+.ps-ev.l { left: 0; transform: none; }
+.ps-ev.r { left: auto; right: 0; transform: none; }
 
 /* Gợi ý chọn mục tiêu kỹ năng (Lãnh chúa phá nhà...) */
 .stage-hint {
@@ -1409,9 +1411,12 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
 .hand-tray { position: relative; z-index: 0; max-width: 100%; margin-bottom: -30px; } /* chân lá nằm khuất sau khu của mình */
 .fan { position: relative; display: flex; justify-content: center; align-items: flex-end; padding: 0 8px; min-height: 30px; }
 .hand-tray .dcard {
-  width: 112px; min-height: 0; padding: 3px; margin-left: var(--ov, 0px); transform-origin: 50% 100%;
-  transition: transform .2s cubic-bezier(.2, .8, .3, 1), filter .2s, box-shadow .2s, margin .2s; box-shadow: -4px 0 12px #0008, 0 8px 16px #000a;
+  width: 112px; min-height: 0; padding: 3px; margin-left: var(--ov, 0px); transform-origin: 50% 100%; will-change: transform;
+  transition: transform .2s cubic-bezier(.2, .8, .3, 1); box-shadow: -4px 0 12px #0008, 0 8px 16px #000a;
 }
+/* Lá khác tối đi khi trỏ 1 lá: lớp phủ đổi opacity (filter trên cả hàng lá = vẽ lại từng khung) */
+.hand-tray .dcard::before { content: ''; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none; background: #05080f; opacity: 0; transition: opacity .2s; }
+.hand-tray .fan:has(.hov) .dcard:not(.hov)::before { opacity: .42; }
 .hand-tray .dcard .art { height: 64px; }
 .hand-tray .dcard .cc { width: 20px; height: 20px; font-size: 11.5px; line-height: 16px; }
 .hand-tray .dcard .cc + .cc { margin-top: -16px; }
@@ -1421,17 +1426,16 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
 .hand-tray .dcard .nm { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hand-tray .dcard .ty { white-space: nowrap; overflow: hidden; letter-spacing: .02em; } /* "THƯƠNG MẠI" xuống 2 dòng làm lá cao hơn lá khác */
 .hand-tray .dcard .plate { padding: 5px 5px 34px; }
-.hand-tray .dcard .ds { display: none; }
+/* Mô tả mở dần khi trỏ; quạt bài giữ nguyên chiều cao (lockFan trong app.js) nên hàng bài & bàn 3D không bị đẩy. -3px bù gap của .plate khi đóng */
+.hand-tray .dcard .ds { max-height: 0; margin-top: -3px; opacity: 0; overflow: hidden; transition: max-height .2s, margin .2s, opacity .2s; }
 .hand-tray .dcard.playable { touch-action: none; box-shadow: -4px 0 12px #0008, 0 0 0 2px #e8b54fcc, 0 0 16px #e8b54f66; }
 .hand-tray .dcard.dim { filter: saturate(.35) brightness(.6); }
 .hand-tray .dcard.selected { transform: translateY(-14px); box-shadow: 0 0 0 3px var(--gold-hi), 0 12px 24px #000c; }
-.hand-tray .fan:has(.hov) .dcard:not(.hov) { filter: brightness(.6) saturate(.7); }
 .hand-tray .dcard.hov {
   z-index: 20; transform: perspective(800px) translateY(-46px) scale(1.4) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   box-shadow: 0 22px 40px #000d, 0 0 0 2px var(--gold-hi), 0 0 30px #e8b54f66;
 }
-.hand-tray .dcard.hov .ds { display: block; }
-.hand-tray .dcard.hov + .dcard { margin-left: calc(var(--ov, 0px) + 34px); }
+.hand-tray .dcard.hov .ds { max-height: 9em; margin-top: 0; opacity: 1; }
 .hand-tray .dcard .tag { bottom: auto; top: -11px; font-size: 10.5px; padding: 1px 8px; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; } /* lý do dài (Nhà hàng hải…) không thò ra mép màn — câu đủ ở khu của mình */
 
 .turn-dock {
@@ -1611,4 +1615,13 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
   .table-seats.many .ps-role { display: none; }
   .table-seats.many .ps-stats { gap: 6px; font-size: 11px; }
   .table-seats.many .ps-stats > span:nth-child(2) { display: none; }
+}
+/* Bàn đông trên màn rộng nhưng thấp (laptop 720p, khu của mình 2 hàng nút): vùng bàn thấp → ghế gọn, sát mép hơn để không chồng nhau */
+@media (orientation: landscape), (min-width: 1021px) { .table-seats { container-type: size; } }
+@container (max-height: 460px) and (min-width: 900px) {
+  .table-seats.many .pseat { width: 150px; padding: 5px 8px; gap: 3px; left: clamp(78px, var(--x), calc(100% - 78px)); top: clamp(96px, var(--y), calc(100% - var(--hand-over) - 40px)); }
+  .table-seats.many .ps-top { gap: 6px; }
+  .table-seats.many .ps-top .avatar { width: 28px; height: 28px; font-size: 12px; }
+  .table-seats.many .ps-name { font-size: 13px; }
+  .table-seats.many .ps-stats { gap: 8px; font-size: 12.5px; }
 }
