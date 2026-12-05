@@ -1625,3 +1625,16 @@ body.drag-build .arena { outline: 2px dashed #e8b54f88; outline-offset: -8px; }
   .table-seats.many .ps-name { font-size: 13px; }
   .table-seats.many .ps-stats { gap: 8px; font-size: 12.5px; }
 }
+/* Điện thoại dọc: chọn nhân vật dạng danh sách — chân dung nhỏ bên trái, tên + kỹ năng bên phải
+   (3 lá dọc / hàng: tên xuống 2–3 dòng, lá cao theo lá dài nhất, hàng 2 phải cuộn mới thấy) */
+@media (max-width: 600px) and (orientation: portrait) {
+  .picker-head .sub { font-size: 13px; margin-bottom: 10px; }
+  .picker .chars { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
+  .picker .ccard { width: 100%; display: flow-root; text-align: left; padding: 7px 26px 8px 7px; } /* hàng cao theo nội dung: equalCards() bỏ qua khi .chars là cột */
+  .picker .ccard .c-art { float: left; width: 60px; height: 60px; margin-right: 12px; border-radius: 12px; }
+  .picker .ccard .c-por { top: 7px; width: 46px; height: 46px; }
+  .picker .ccard .c-rank { width: 24px; height: 24px; font-size: 13px; line-height: 20px; left: -4px; top: -4px; }
+  .picker .ccard .banner { display: flow-root; margin: 2px 0 2px; padding: 0; background: none; clip-path: none; box-shadow: none; text-align: left; }
+  .picker .ccard .cn { font-size: 15px; color: var(--gold-hi); }
+  .picker .ccard .cd { display: flow-root; font-size: 12.5px; line-height: 1.35; padding: 0; } /* flow-root: chữ dài không tràn xuống dưới chân dung */
+}

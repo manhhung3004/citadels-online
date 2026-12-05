@@ -835,6 +835,7 @@ function equalCards() {
   const cards = [...document.querySelectorAll('.picker .chars > .ccard')];
   if (!cards.length) return;
   cards.forEach((c) => { c.style.minHeight = ''; });
+  if (getComputedStyle(cards[0].parentNode).flexDirection === 'column') return; // điện thoại dọc: dạng danh sách, hàng cao theo nội dung
   const h = Math.max(...cards.map((c) => c.offsetHeight));
   cards.forEach((c) => { c.style.minHeight = `${h}px`; });
 }

@@ -470,12 +470,12 @@
     const dbgSel = new URLSearchParams(location.search).get('dbg');
     if (dbgSel) setTimeout(() => {
       const box = document.createElement('pre');
-      box.style.cssText = 'position:fixed;left:0;bottom:0;z-index:9999;margin:0;background:#fff;color:#000;font:13px monospace;padding:6px;white-space:pre';
+      box.style.cssText = 'position:fixed;left:0;bottom:0;z-index:9999;margin:0;background:#fff;color:#000;font:12px monospace;padding:6px;white-space:pre-wrap;right:0';
       const de = document.documentElement;
       box.textContent = [`inner=${innerWidth}x${innerHeight} zoom=${de.style.zoom || 1} html=${de.clientWidth}x${de.clientHeight}`, ...dbgSel.split(',').map((q) => {
         const el = document.querySelector(q); if (!el) return `${q}: none`;
         const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
-        return `${q}: ${r.x.toFixed(0)},${r.y.toFixed(0)} ${r.width.toFixed(0)}x${r.height.toFixed(0)} color=${cs.color} pos=${cs.position}`;
+        return `${q}: ${r.x.toFixed(0)},${r.y.toFixed(0)} ${r.width.toFixed(0)}x${r.height.toFixed(0)} disp=${cs.display} pad=${cs.padding} minH=${cs.minHeight} pos=${cs.position} color=${cs.color}`;
       })].join('\n');
       document.body.appendChild(box);
     }, 4500);

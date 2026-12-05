@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Sửa lỗi — chọn nhân vật trên điện thoại dọc
+- Bảng chọn nhân vật (và bảng chọn mục tiêu của Sát thủ / Kẻ trộm…) trên điện thoại dọc thành danh sách: chân dung nhỏ + số bên trái, tên + kỹ năng bên phải, mỗi hàng cao theo nội dung. Trước: 3 lá dọc / hàng, tên xuống 2–3 dòng, mọi lá kéo cao bằng lá dài nhất, hàng 2 bị khuất phải cuộn. Màn ngang / máy tính giữ nguyên dạng lá.
+- Công cụ xem trước: `?dbg=` in thêm display / padding / min-height và tự xuống dòng.
+
 ### Sửa lỗi — trỏ chuột vào lá bài bị giật, lá dính liền nhau
 - Trỏ vào lá trên tay: trước đây lá hiện thêm mô tả làm hàng bài cao lên → vùng bàn co lại 30–95px → bàn 3D đổi kích thước (nháy) mỗi lần trỏ; lá bên cạnh bị đẩy bằng `margin` làm cả hàng lệch, con trỏ nhảy sang lá khác. Giờ quạt bài giữ nguyên chiều cao (`lockFan`), mô tả mở dần, lá chỉ animate `transform` (lá khác tối đi bằng lớp phủ đổi `opacity` thay cho `filter`), không đẩy lá bên cạnh. View tự kiểm `hovtest` (trỏ lần lượt 24 lá, bố cục không được xê dịch).
 - Lá trên tay cách nhau 6px khi đủ chỗ (trước luôn chồng ≥10px); hết chỗ mới chồng lên nhau.
