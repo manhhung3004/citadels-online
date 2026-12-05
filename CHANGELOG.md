@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Thay đổi — tắt cấu hình deploy Render (bản v2)
+- `render.yaml` được comment toàn bộ (ghi chú cách bật lại): bản chính chạy trên Cloudflare Workers. Dịch vụ v2 đang chạy trên Render (deploy từ nhánh `main`) phải dừng bằng **Suspend** trong dashboard Render.
+
 ## [3.0.0] - 2026-12-05
 
 Chạy hoàn toàn trên Cloudflare (gói Free) và màn chơi mới: 1 bàn 3D lấp cả màn hình, người chơi ngồi quanh bàn. Tối ưu điện thoại / iPad, bàn 3D nhẹ hơn, sửa ván có bot đứng im, kiểm tra giao diện tự động bằng ván mô phỏng.

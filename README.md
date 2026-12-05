@@ -13,7 +13,7 @@ npm run preview    # xem trước giao diện với trạng thái mẫu: http://
 ```
 
 Bạn bè trong cùng mạng LAN truy cập `http://<IP-máy-bạn>:3000`. Để chơi qua Internet xem **[docs/DEPLOY.md](docs/DEPLOY.md)**:
-Cloudflare Quick Tunnel (chơi ngay từ máy mình) hoặc Render.com (link cố định, miễn phí, có sẵn `render.yaml`).
+Cloudflare Quick Tunnel (chơi ngay từ máy mình) hoặc Render.com (link cố định, miễn phí — `render.yaml` đang tắt từ v3.0.0, bỏ comment để dùng lại).
 
 ## Cách chơi
 

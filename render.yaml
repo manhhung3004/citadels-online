@@ -1,9 +1,14 @@
-# Cấu hình deploy lên Render.com (gói miễn phí). Xem docs/DEPLOY.md — cách 2.
-services:
-  - type: web
-    name: citadels-online
-    runtime: node
-    plan: free
-    buildCommand: npm install
-    startCommand: npm start
-    healthCheckPath: /
+# ĐÃ TẮT từ v3.0.0 (2026-12-05): bản chính chạy trên Cloudflare Workers (wrangler.jsonc, docs/DEPLOY.md cách 4).
+# Bản v2 trên Render (https://citadels-online.onrender.com) deploy từ nhánh main — muốn dừng hẳn dịch vụ đang chạy thì
+# vào dashboard Render → dịch vụ → Settings → Suspend (comment file này không tự dừng dịch vụ đã tạo).
+# Bật lại: bỏ dấu "# " ở các dòng dưới.
+#
+# # Cấu hình deploy lên Render.com (gói miễn phí). Xem docs/DEPLOY.md — cách 2.
+# services:
+#   - type: web
+#     name: citadels-online
+#     runtime: node
+#     plan: free
+#     buildCommand: npm install
+#     startCommand: npm start
+#     healthCheckPath: /

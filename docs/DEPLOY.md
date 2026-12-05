@@ -69,6 +69,8 @@ Bấm `Ctrl+C` ở cả 2 terminal. Link cũ hết hiệu lực; lần sau chạ
 
 ## Cách 2 — Render.com (link cố định)
 
+> **Đã tắt từ v3.0.0:** `render.yaml` đã được comment (bản chính chạy trên Cloudflare — cách 4). Muốn dùng lại Render: bỏ dấu `# ` trong `render.yaml` rồi làm như dưới. Bản v2 cũ vẫn chạy ở Render tới khi bấm **Suspend** trong dashboard.
+
 Repo đã có sẵn những gì Render cần:
 
 - `package.json`: `npm start` chạy `node server/index.js`, `engines.node >= 18`.
