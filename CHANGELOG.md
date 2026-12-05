@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Thay đổi — tới lượt mình dễ nhận ra hơn
+- Bảng báo khi tới lượt mình khác hẳn lượt người khác: chữ lớn "⭐ Lượt của bạn!" (tên nhân vật xuống dòng dưới), viền vàng đậm, vòng sáng lan ra 2 lần, hiện lâu hơn (2,9 giây).
+- Suốt lượt của mình: khung sáng vàng ôm quanh màn chơi, nhấp nháy nhẹ (`body.my-turn .stage::after`, chỉ đổi opacity). Tắt khi máy bật giảm chuyển động. Preview: view `myturnfx`.
+
 ### Sửa lỗi — build trên Cloudflare hỏng từ v3.0.0
 - Lúc tăng version, `package-lock.json` bị đổi nhầm cả 3 thư viện `depd`, `encodeurl`, `ms` từ 2.0.0 lên 3.0.0 → `npm ci` báo lock không khớp, Workers Builds dừng sau 13 giây. Trả về đúng 2.0.0 (đã thử `npm ci` sạch).
 

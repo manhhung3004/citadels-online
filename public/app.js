@@ -76,7 +76,9 @@ function setLang(lang) {
 const langBtn = (cls = 'small') => `<button class="${cls} lang-btn" data-act="lang" title="${tx('Switch to English', 'Chuyển sang tiếng Việt')}">🌐 ${tx('EN', 'VI')}</button>`;
 function setTitle() {
   const g = S.game;
-  document.title = g && g.phase !== 'ended' && g.actor === g.me ? tx('🔔 Đến lượt bạn! — Citadels', '🔔 Your turn! — Citadels') : 'Citadels Online';
+  const mine = !!g && g.phase !== 'ended' && g.actor === g.me;
+  document.title = mine ? tx('🔔 Đến lượt bạn! — Citadels', '🔔 Your turn! — Citadels') : 'Citadels Online';
+  document.body.classList.toggle('my-turn', mine);
 }
 
 const $ = (s) => document.querySelector(s);
@@ -702,9 +704,11 @@ function announce(g) {
     key = `t${g.round}-${g.turn.rank}`;
     const p = g.players[g.turn.pi];
     const r = g.turn.rank;
-    // Lá nhân vật lật 3D: mặt sau "?" → mặt trước huy hiệu
-    html = `<div class="announce ch-${r}"><div class="flipcard"><div class="fc-face fc-back">?</div><div class="fc-face fc-front">${medal(r, 'lg')}</div></div><div class="big">${chName(r)}</div>
-      <div class="who">${g.turn.pi === g.me ? tx('⭐ Đến lượt bạn!', '⭐ Your turn!') : `${tx('là', 'is')} <b>${esc(p.name)}</b>`}</div></div>`;
+    const mine = g.turn.pi === g.me;
+    // Lá nhân vật lật 3D: mặt sau "?" → mặt trước huy hiệu. Lượt mình: chữ "Lượt của bạn" làm tiêu đề, tên nhân vật xuống dòng dưới
+    html = `<div class="announce ch-${r} ${mine ? 'mine' : ''}"><div class="flipcard"><div class="fc-face fc-back">?</div><div class="fc-face fc-front">${medal(r, 'lg')}</div></div>
+      ${mine ? `<div class="big">${tx('⭐ Lượt của bạn!', '⭐ Your turn!')}</div><div class="who">${chName(r)}</div>`
+        : `<div class="big">${chName(r)}</div><div class="who">${tx('là', 'is')} <b>${esc(p.name)}</b></div>`}</div>`;
   } else if (g.phase === 'ended') {
     key = `end${g.round}`;
     html = `<div class="announce">${icon('trophy', '', 'width:64px;height:64px;color:var(--gold)')}
@@ -718,7 +722,7 @@ function announce(g) {
   if (g.phase === 'turns' && g.turn.pi === g.me) buzz();
   $('#overlay').innerHTML = html;
   clearTimeout(announce.timer);
-  announce.timer = setTimeout(() => { $('#overlay').innerHTML = ''; }, 2300);
+  announce.timer = setTimeout(() => { $('#overlay').innerHTML = ''; }, g.phase === 'turns' && g.turn.pi === g.me ? 2900 : 2300);
 }
 
 // ---------- Thành phần HTML ----------

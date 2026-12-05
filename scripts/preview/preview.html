@@ -34,6 +34,7 @@
     const tabM = which.match(/^rules-([a-z]+)$/);
     if (tabM) { handlers.state(STATES.turn); ui.rulesOpen = true; ui.rulesTab = tabM[1]; renderModal(); }
     else if (/^sim\d+$/.test(which)) { ui.show3d = false; handlers.state(SIM[+which.slice(3)]); } // 1 trạng thái ván mô phỏng (số # trong báo lỗi uisim)
+    else if (which === 'myturnfx') { ui.show3d = false; handlers.state(STATES.wait); setTimeout(() => handlers.state(STATES.myturn), 300); }
     else if (which === 'warlord') { handlers.state(STATES.turn); ui.mode = 'warlord'; render(); }
     else if (which === 'fx') {
       // Giả lập: lá bài đang được rê chuột + nhân vật vừa lộ diện (lật 3D)

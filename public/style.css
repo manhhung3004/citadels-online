@@ -331,6 +331,15 @@ input:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px #e8
   animation: announce 2.2s ease forwards; text-align: center;
 }
 .announce .big { font-family: var(--display); font-size: 34px; font-weight: 800; color: var(--gold-hi); line-height: 1.1; }
+/* Tới lượt mình: viền vàng đậm, chữ to hơn, vòng sáng lan ra 2 lần (chỉ transform/opacity) */
+.announce.mine { position: relative; border: 2px solid var(--gold); box-shadow: 0 20px 60px #000d, 0 0 90px #e8b54f55; animation-duration: 2.8s; }
+.announce.mine .big { font-size: clamp(26px, 7.4vw, 40px); white-space: nowrap; }
+.announce.mine .who { color: var(--gold-hi); font-weight: 700; }
+.announce.mine::before {
+  content: ''; position: absolute; left: 50%; top: 74px; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+  border: 3px solid var(--gold-hi); opacity: 0; pointer-events: none; animation: ringOut 1.1s .25s ease-out 2;
+}
+@keyframes ringOut { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
 .announce .who { font-size: 17px; color: var(--text); }
 @keyframes announce {
   0% { opacity: 0; transform: scale(.7); } 12% { opacity: 1; transform: scale(1.04); } 20% { transform: scale(1); }
@@ -494,7 +503,7 @@ input:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px #e8
 }
 button.primary { box-shadow: 0 4px 0 #7a5418, 0 8px 18px #e8b54f33, inset 0 1px 0 #fff8; }
 button.primary:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #7a5418, 0 3px 8px #e8b54f33, inset 0 1px 0 #fff8; }
-@media (prefers-reduced-motion: reduce) { .flipcard, .tile.new, .announce { animation: none !important; } .dcard.hov, .ccard.hov { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .flipcard, .tile.new, .announce, .announce.mine::before, body.my-turn .stage::after { animation: none !important; } .dcard.hov, .ccard.hov { transform: none; } }
 
 /* ---------- Bảng chọn nhân vật bật lên ---------- */
 .picker-bg {
@@ -1291,6 +1300,13 @@ body.on-table .topbar { position: relative; flex: none; flex-wrap: nowrap; }
 
 /* Sân khấu & bàn 3D */
 .stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: radial-gradient(ellipse 70% 60% at 50% 45%, #18203a, var(--bg) 75%); }
+/* Suốt lượt của mình: khung sáng vàng ôm quanh màn chơi, nhấp nháy nhẹ (đổi opacity của ::after — không animate box-shadow) */
+.stage::after {
+  content: ''; position: absolute; inset: 0; z-index: 7; pointer-events: none;
+  box-shadow: inset 0 0 0 3px #e8b54fcc, inset 0 0 110px #e8b54f4d; opacity: 0; transition: opacity .5s;
+}
+body.my-turn .stage::after { opacity: 1; will-change: opacity; animation: myTurnFrame 2.6s ease-in-out infinite; }
+@keyframes myTurnFrame { 50% { opacity: .35; } }
 .arena { position: relative; flex: 1; min-height: 0; }
 #board-slot { position: absolute; inset: 0; }
 .city3d { position: absolute; inset: 0; touch-action: none; }
