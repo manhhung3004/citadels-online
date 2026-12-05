@@ -877,6 +877,7 @@ function renderCallBar(g) {
   const draft = g.phase === 'draft';
   const ended = g.phase === 'ended';
   const mine = !ended && g.actor === g.me;
+  const ev = lastTurnEvent(g);
   let status = '';
   if (ended) status = tx('Ván đã kết thúc', 'Game over');
   else if (g.actor !== null && g.players[g.actor]) {
@@ -888,7 +889,15 @@ function renderCallBar(g) {
   return `<div class="callbar"><div class="cb-row">
     <span class="cb-phase">${jungle}${ended ? tx('Kết thúc', 'Finished') : draft ? tx('Chọn nhân vật', 'Picking') : tx('Gọi nhân vật', 'Calling')}</span>
     ${renderCallOrder()}
-    ${status ? `<span class="cb-status ${mine ? 'mine' : ''}">${status}</span>` : ''}${renderClock()}</div>${renderTokPop()}</div>`;
+    ${status ? `<span class="cb-status ${mine ? 'mine' : ''}">${status}</span>` : ''}${renderClock()}${ev ? `<span class="cb-ev ${ev.tone}">${esc(ev.text)}</span>` : ''}</div>${renderTokPop()}</div>`;
+}
+
+// Việc người khác đang chơi vừa làm (bong bóng dưới ghế / dòng phụ của dải gọi nhân vật trên màn dọc)
+function lastTurnEvent(g) {
+  const h = g.history[g.history.length - 1];
+  if (g.phase !== 'turns' || !g.turn || g.turn.pi === g.me || !h || h.rank !== g.turn.rank || !h.events.length) return null;
+  const k = h.events.length - 1;
+  return { text: histEvents(h)[k], tone: noteTone(h.events[k]) };
 }
 
 // Ghế người chơi quanh bàn: cùng góc với khu đất 3D (city3d.js: góc = (i − mình) / n · 360°, mình ở phía trước)
@@ -898,12 +907,12 @@ function renderSeats(g) {
   const d = g.draft;
   const picked = g.phase === 'draft' && d ? new Set(d.order.slice(0, d.idx)) : null;
   const targets = new Set(skillMarks(g).map((m) => m.target));
-  const h = g.history[g.history.length - 1];
+  const last = lastTurnEvent(g);
   return `<div class="table-seats">${g.players.map((p, i) => {
     const rel = (i - me + n) % n;
     if (rel === 0 && g.me >= 0) return '';
     const a = (rel / n) * Math.PI * 2;
-    const pos = `--x:${(50 + 42 * Math.sin(a)).toFixed(1)}%;--y:${(50 + 32 * Math.cos(a)).toFixed(1)}%`;
+    const pos = `--x:${(50 + 42 * Math.sin(a)).toFixed(1)}%;--y:${(50 + 32 * Math.cos(a)).toFixed(1)}%;--o:${n - rel}`; // màn dọc: hàng ghế đọc trái → phải khớp vị trí trên bàn (người kế tiếp ngồi bên phải)
     const member = S.room.members.find((m) => m.id === p.id);
     const online = p.isBot ? true : !member || member.online;
     const active = g.actor === i && g.phase !== 'ended';
@@ -914,11 +923,7 @@ function renderSeats(g) {
     else if (picked) role = picked.has(i) ? tx('Đã chọn', 'Picked') : tx('Chờ chọn', 'Waiting');
     else role = p.chars.map((c) => chName(c)).join(', ') || tx('Chưa lộ', 'Hidden');
     // Lượt người khác: việc vừa làm hiện thành bong bóng dưới ghế (chi tiết xem Nhật ký)
-    let ev = '';
-    if (active && g.turn && h && h.rank === g.turn.rank && h.events.length) {
-      const last = h.events[h.events.length - 1];
-      ev = `<div class="ps-ev ts-last ${noteTone(last)}">${esc(histEvents(h)[h.events.length - 1])}</div>`;
-    }
+    const ev = active && last ? `<div class="ps-ev ts-last ${last.tone}">${esc(last.text)}</div>` : '';
     const slots = Math.max(g.target, p.city.length);
     const city = Array.from({ length: slots }, (_, k) => `<i class="${p.city[k] ? `c-${p.city[k].color}` : ''}"></i>`).join('');
     return `<div class="pseat ${active ? 'active' : ''} ${targets.has(i) ? 'target' : ''}" style="${pos}" data-act="seat" data-pi="${i}"
