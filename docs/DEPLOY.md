@@ -130,8 +130,8 @@ Có sẵn `Dockerfile` và thư mục `k8s-manifest/` (`deployment.yaml` + `serv
 
 ```bash
 # 1. Build image rồi đưa lên registry mà cluster kéo được
-docker build -t <registry>/citadels-online:2.0.0 .
-docker push <registry>/citadels-online:2.0.0
+docker build -t <registry>/citadels-online:3.0.0 .
+docker push <registry>/citadels-online:3.0.0
 #    (cluster thử nghiệm: kind load docker-image ... / minikube image load ... thay cho push)
 
 # 2. Sửa dòng image: trong k8s-manifest/deployment.yaml cho đúng tên ở trên, rồi apply

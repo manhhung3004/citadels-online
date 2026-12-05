@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-05
+
+Chạy hoàn toàn trên Cloudflare (gói Free) và màn chơi mới: 1 bàn 3D lấp cả màn hình, người chơi ngồi quanh bàn. Tối ưu điện thoại / iPad, bàn 3D nhẹ hơn, sửa ván có bot đứng im, kiểm tra giao diện tự động bằng ván mô phỏng.
+
+**Không tương thích bản cũ:** giao thức mới (WebSocket `/ws?room=…` thay Socket.IO) — client và server phải cùng bản 3.x; mã phòng do client sinh; mạng chặn WebSocket không còn dự phòng long-polling.
+
 ### Thay đổi — khu của mình gọn hơn
 - Khung thông tin của mình ở mép dưới không còn trải dài 1120px: rộng vừa nội dung (ít nhất bằng hàng bài), căn giữa; thấp hơn (huy hiệu 34px, chữ nhỏ lại, vạch chia giữa các phần, bóng nhẹ); bỏ nhãn "bạn". Lúc chờ lượt chỉ còn 1 dải ngắn; tới lượt thì dài vừa đủ cho các nút.
 - Điện thoại ngang: dòng bước + bài Gián điệp xem được không còn bị ép xuống 3 dòng (cột nút vừa số nút).

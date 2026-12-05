@@ -6,7 +6,7 @@
 ## Trạng thái nhanh
 
 - Game **chơi được trọn vẹn**: 2–7 người, phòng chơi, bot, chat, luật cổ điển đầy đủ.
-- Version `2.0.0` (tag `v2.0.0`, 2026-10-14); các thay đổi sau đó nằm trong mục `[Unreleased]` của `CHANGELOG.md`.
+- Version `3.0.0` (tag `v3.0.0`, 2026-12-05, nhánh `main-cloudflare`); các thay đổi sau đó nằm trong mục `[Unreleased]` của `CHANGELOG.md`.
 - Test: `npm test` → 40 unit test + 1400 ván bot mô phỏng (có hết giờ ngẫu nhiên & Luật rừng), **tất cả pass**. Test giao diện chạy Edge thật: view `uxtest traymin clocktest sfx avatartest` (đọc kết quả qua tiêu đề trang).
 - Git: mỗi tính năng 1 nhánh → người dùng tự tạo PR & merge trên GitHub (máy không có `gh`; đưa link `compare/main...<nhánh>?expand=1&title=…&body=…`). Chỉ commit/push khi được yêu cầu.
 
