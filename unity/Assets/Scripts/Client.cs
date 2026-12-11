@@ -39,6 +39,10 @@ public class Client : MonoBehaviour
     string skill, skillTurn; // cửa sổ kỹ năng đang mở (key nhân vật, "redraw", "lab"); đổi lượt thì đóng
     readonly List<int> picks = new List<int>(); // lựa chọn ở các bước trước của cửa sổ kỹ năng
     RectTransform popBar; // hàng nút dưới đáy cửa sổ Popup(…, bar: true)
+    string sheet; // bảng bên phải: "log" | "chat" | "city<số ghế>" | null
+    double chatSeenAt; // mốc tin chat cuối đã đọc (đếm tin mới trên nút Chat)
+    RectTransform chatBox; // ô gõ chat: tạo 1 lần, không vẽ lại theo state (đang gõ không mất chữ)
+    InputField chatIn;
 
     float W => ((RectTransform)canvas.transform).rect.width;
 
@@ -142,6 +146,7 @@ public class Client : MonoBehaviour
             room = null;
             online = false;
             retryAt = -1;
+            sheet = null;
         }
         var left = (int?)roomInfo?["deadlineIn"];
         deadline = left.HasValue ? Time.unscaledTime + left.Value / 1000f : -1;
@@ -159,7 +164,7 @@ public class Client : MonoBehaviour
         Render();
     }
 
-    void Emit(string ev, JObject data = null) =>
+    void Emit(string ev, JToken data = null) =>
         net.Send(new JObject { ["ev"] = ev, ["data"] = data ?? new JObject() }.ToString(Formatting.None));
 
     void Act(string type, string key = null, int val = 0)
@@ -187,10 +192,108 @@ public class Client : MonoBehaviour
         else if (roomInfo == null) Ui.Label(root, T("Đang kết nối…", "Connecting…"), 22, Ui.Cream);
         else if (game == null) Lobby();
         else Play();
+        if (sheet != "rules" && (roomInfo == null || (game == null && sheet != "chat"))) sheet = null; // nhật ký / thành phố chỉ có khi đang chơi
+        if (sheet != null) Sheet();
         TopBar();
         var box = Ui.Box(root, new Color(0.5f, 0.12f, 0.08f, 0.95f)).At(0.5f, 1, 0, -74, 520, 44);
         toast = Ui.Label(box, toastText, 16, Color.white);
         box.gameObject.SetActive(Time.unscaledTime < toastUntil);
+        ChatBox();
+    }
+
+    // Bảng bên phải (đóng / mở bằng nút trên thanh trên hoặc bấm ghế): nhật ký, chat, thành phố 1 người
+    void Sheet()
+    {
+        var p = Ui.Box(root, Ui.Panel);
+        p.anchorMin = new Vector2(1, 0);
+        p.anchorMax = Vector2.one;
+        p.pivot = new Vector2(1, 0.5f);
+        p.sizeDelta = new Vector2(Mathf.Min(400, W - 24), -88);
+        p.anchoredPosition = new Vector2(-12, -32);
+        string title = sheet == "log" ? T("Nhật ký", "Log") : sheet == "chat" ? T("Chat", "Chat") : sheet == "rules" ? T("Luật chơi", "Rules") : "";
+        int pi = sheet.StartsWith("city") ? int.Parse(sheet.Substring(4)) : -1;
+        if (pi >= 0) title = T("Thành phố của ", "City of ") + PName(pi);
+        Ui.Label(p, title, 19, Ui.GoldHi, true, TextAnchor.MiddleLeft).rectTransform.At(0, 1, 16, -10, 300, 32);
+        Ui.Btn(p, "×", () => { sheet = null; Render(); }, Ui.FieldBg, Ui.Cream, 22).GetComponent<RectTransform>().At(1, 1, -10, -8, 36, 36);
+        var area = Ui.Rect(p, "area").Fill(10, sheet == "chat" ? 64 : 10, 10, 50);
+        var list = Ui.Scroll(area, out var sr);
+        if (sheet == "log")
+        {
+            int round = -1;
+            foreach (var l in game["log"] as JArray ?? new JArray())
+            {
+                if ((int?)l["round"] != round) { round = (int?)l["round"] ?? 0; Ui.Label(list, T($"Vòng {round}", $"Round {round}"), 15, Ui.Gold, true, TextAnchor.MiddleLeft); }
+                Ui.Label(list, Md(Esc((string)l[En ? "en" : "text"] ?? (string)l["text"])), 14, Ui.Cream, false, TextAnchor.UpperLeft);
+            }
+        }
+        else if (sheet == "rules") Rules(list);
+        else if (sheet == "chat")
+        {
+            var chat = roomInfo["chat"] as JArray ?? new JArray();
+            if (chat.Count == 0) Ui.Label(list, T("Chưa có tin nhắn", "No messages yet"), 14, Ui.Muted);
+            foreach (var m in chat) Ui.Label(list, $"<color=#ffd987><b>{Esc((string)m["name"])}</b></color>: {Esc((string)m["text"])}", 15, Ui.Cream, false, TextAnchor.UpperLeft);
+            chatSeenAt = chat.Count > 0 ? (double)chat[chat.Count - 1]["at"] : chatSeenAt;
+        }
+        else
+        {
+            var pl = game["players"][pi];
+            Ui.Label(list, $"{Crown(pl)}{Chars(pl)}\n{Stats(pl)}", 15, Ui.Cream, false, TextAnchor.UpperLeft);
+            var city = pl["city"] as JArray ?? new JArray();
+            if (city.Count == 0) Ui.Label(list, T("Chưa xây công trình nào", "No districts built yet"), 14, Ui.Muted);
+            var g = Ui.Grid(list, 104, 150, Mathf.Max(1, Mathf.FloorToInt((p.sizeDelta.x - 28) / 116)));
+            g.GetComponent<GridLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+            foreach (var c in city) Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), null, Table.Art(c));
+        }
+        if (sheet == "log" || sheet == "chat") { Canvas.ForceUpdateCanvases(); sr.verticalNormalizedPosition = 0; } // xem tin mới nhất ở đáy
+    }
+
+    // Luật chơi tóm tắt + nhân vật (của ván đang chơi, hoặc cả 27) + công trình tím
+    void Rules(Transform list)
+    {
+        NeedCards();
+        Ui.Label(list, T(
+            "• Mỗi vòng, lần lượt chọn bí mật 1 nhân vật (người giữ vương miện chọn trước).\n• Gọi nhân vật từ số 1 trở đi. Tới lượt: lấy 2 vàng hoặc rút 2 lá giữ 1, dùng kỹ năng, xây tối đa 1 công trình (trả đúng giá).\n• Nhân vật có màu thu thuế theo số công trình cùng màu của mình.\n• Có người đủ công trình mục tiêu thì ván kết thúc ở cuối vòng đó.\n• Điểm: tổng giá công trình, +3 nếu đủ 5 màu, +4 cho người hoàn thành đầu tiên, +2 cho người hoàn thành sau, cộng điểm công trình tím.",
+            "• Each round, players secretly pick 1 character in turn (the crown holder picks first).\n• Characters are called from rank 1 up. On your turn: take 2 gold or draw 2 cards and keep 1, use your ability, build up to 1 district (pay its cost).\n• Colored characters collect taxes for each district of their color.\n• When someone reaches the goal, the game ends after that round.\n• Score: total district costs, +3 for all 5 colors, +4 for finishing first, +2 for finishing later, plus unique district bonuses."),
+            14, Ui.Cream, false, TextAnchor.UpperLeft);
+        if (cards == null) { Ui.Label(list, T("Đang tải…", "Loading…"), 14, Ui.Muted); return; }
+        Ui.Label(list, game != null ? T("Nhân vật trong ván", "Characters this game") : T("Nhân vật", "Characters"), 16, Ui.Gold, true, TextAnchor.MiddleLeft);
+        var inGame = (game?["cast"] as JObject)?.Properties().Select(x => (string)(x.Value as JObject)?["key"]).Where(k => k != null).ToHashSet();
+        foreach (var c in (cards["characters"] as JArray).OrderBy(c => (int)c["rank"]))
+            if (inGame == null || inGame.Count == 0 || inGame.Contains((string)c["key"]))
+                Ui.Label(list, $"<b>{c["rank"]}·{(string)c[En ? "nameEn" : "name"]}</b> — {(string)c[En ? "descEn" : "desc"]}", 13, Ui.Cream, false, TextAnchor.UpperLeft);
+        Ui.Label(list, T("Công trình tím", "Unique districts"), 16, Ui.Gold, true, TextAnchor.MiddleLeft);
+        foreach (var u in cards["uniques"] as JArray ?? new JArray())
+            Ui.Label(list, $"<b>{(string)u[En ? "nameEn" : "name"]}</b> ({u["cost"]}) — {(string)u[En ? "descEn" : "desc"]}", 13, Ui.Cream, false, TextAnchor.UpperLeft);
+    }
+
+    void Toggle(string s) { sheet = sheet == s ? null : s; Render(); }
+
+    // Ô gõ chat nằm ngoài root nên không bị dựng lại mỗi lần đổi state
+    void ChatBox()
+    {
+        if (!chatBox)
+        {
+            chatBox = Ui.Rect(canvas.transform, "chat");
+            chatIn = Ui.TextInput(chatBox, T("Nhắn gì đó…", "Say something…"), "");
+            chatIn.characterLimit = 200;
+            chatIn.GetComponent<RectTransform>().Fill(0, 0, 80, 0);
+            chatIn.onEndEdit.AddListener(_ => { if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) SendChat(); });
+            Ui.Btn(chatBox, T("Gửi", "Send"), SendChat).GetComponent<RectTransform>().At(1, 0.5f, 0, 0, 72, 44);
+        }
+        chatBox.gameObject.SetActive(sheet == "chat");
+        float w = Mathf.Min(400, W - 24);
+        chatBox.At(1, 0, -22, 22, w - 20, 44);
+        ((Text)chatIn.placeholder).text = T("Nhắn gì đó…", "Say something…");
+        chatBox.SetAsLastSibling();
+    }
+
+    void SendChat()
+    {
+        var text = chatIn.text.Trim();
+        if (text.Length == 0) return;
+        Emit("chat", text);
+        chatIn.text = "";
+        chatIn.ActivateInputField();
     }
 
     void Home()
@@ -229,23 +332,93 @@ public class Client : MonoBehaviour
 
     void Lobby()
     {
-        string host = (string)roomInfo["hostId"];
+        string hostId = (string)roomInfo["hostId"];
+        bool host = hostId == id;
         var members = (JArray)roomInfo["members"];
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, 440, 150 + members.Count * 44);
-        var col = Ui.Column(p, 8, 22);
-        Ui.Label(col, T("Mã phòng ", "Room code ") + $"<color=#ffd987><b>{room}</b></color>", 24, Ui.Cream).Size(380, 40);
+        var o = roomInfo["options"] as JObject ?? new JObject();
+        bool custom = (string)o["castMode"] == "custom";
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, 460, 150 + members.Count * 40 + 3 * 46 + (custom ? 150 : 0));
+        var col = Ui.Column(p, 6, 20);
+        Ui.Label(col, T("Mã phòng ", "Room code ") + $"<color=#ffd987><b>{room}</b></color>", 24, Ui.Cream).Size(410, 40);
         foreach (var m in members)
         {
-            string tag = (bool?)m["isBot"] == true ? " · bot" : (string)m["id"] == host ? T(" · chủ phòng", " · host") : "";
-            Ui.Label(col, Esc((string)m["name"]) + $"<color=#a89c86>{tag}</color>", 19, Ui.Cream, false, TextAnchor.MiddleLeft).Size(380, 36);
+            string tag = (bool?)m["isBot"] == true ? " · bot" : (string)m["id"] == hostId ? T(" · chủ phòng", " · host") : "";
+            var row = Ui.Row(col, 6).Size(410, 34);
+            Ui.Label(row, Esc((string)m["name"]) + $"<color=#a89c86>{tag}</color>", 18, Ui.Cream, false, TextAnchor.MiddleLeft).Size(370, 34);
+            string mid = (string)m["id"];
+            if (host && mid != id) Ui.Btn(row, "×", () => Emit("kick", new JObject { ["id"] = mid }), Ui.FieldBg, Ui.Cream, 20).Size(34, 34);
         }
-        var row = Ui.Row(col, 12).Size(380, 48);
-        if (host == id)
+        OptRow(col, host, T("Mục tiêu", "Goal"), "target", o["target"], (T("7 công trình", "7 districts"), 7), (T("8 công trình", "8 districts"), 8));
+        OptRow(col, host, T("Nhân vật", "Characters"), "castMode", o["castMode"], (T("Ngẫu nhiên", "Random"), "random"), (T("Tự chọn", "Custom"), "custom"), (T("Luật rừng", "Jungle"), "jungle"));
+        if (custom) CastGrid(col, host, o);
+        OptRow(col, host, T("Tốc độ bot", "Bot speed"), "botSpeed", o["botSpeed"], (T("Chậm", "Slow"), "slow"), (T("Vừa", "Normal"), "normal"), (T("Nhanh", "Fast"), "fast"));
+        var bar = Ui.Row(col, 12).Size(410, 48);
+        if (host)
         {
-            Ui.Btn(row, "+ Bot", () => Emit("addBot"), Ui.Cream).Size(120, 46);
-            Ui.Btn(row, T("Bắt đầu", "Start"), () => Emit("start")).Size(150, 46);
+            Ui.Btn(bar, "+ Bot", () => Emit("addBot"), Ui.Cream).Size(120, 46);
+            Ui.Btn(bar, T("Bắt đầu", "Start"), () => Emit("start")).Size(150, 46);
         }
-        else Ui.Label(row, T("Chờ chủ phòng bắt đầu…", "Waiting for the host…"), 16, Ui.Muted).Size(270, 46);
+        else Ui.Label(bar, T("Chờ chủ phòng bắt đầu…", "Waiting for the host…"), 16, Ui.Muted).Size(270, 46);
+    }
+
+    // 1 hàng tuỳ chọn phòng: nhãn + các nút (đang chọn tô vàng); chỉ chủ phòng đổi được
+    void OptRow(Transform col, bool host, string label, string field, JToken cur, params (string text, JToken val)[] opts)
+    {
+        var row = Ui.Row(col, 6).Size(410, 40);
+        Ui.Label(row, label, 14, Ui.Muted, false, TextAnchor.MiddleLeft).Size(86, 40);
+        foreach (var (text, val) in opts)
+        {
+            bool on = JToken.DeepEquals(cur, val);
+            Ui.Btn(row, text, () => Emit("setOption", new JObject { [field] = val }), on ? Ui.Gold : Ui.FieldBg, on ? Ui.Ink : Ui.Cream, 13).Size(102, 36).interactable = host;
+        }
+    }
+
+    // Bộ nhân vật tự chọn: mỗi ô 1 số, bấm để đổi sang nhân vật khác cùng số (số 9 có thể bỏ)
+    void CastGrid(Transform col, bool host, JObject o)
+    {
+        NeedCards();
+        var all = cards?["characters"] as JArray ?? new JArray();
+        var chars = (o["chars"] as JArray ?? new JArray()).Select(x => (string)x).ToList();
+        var g = Ui.Grid(col, 128, 34, 3);
+        g.GetComponent<GridLayoutGroup>().spacing = new Vector2(8, 8);
+        for (int r = 1; r <= 9; r++)
+        {
+            var ofRank = all.Where(c => (int)c["rank"] == r).Select(c => (string)c["key"]).ToList();
+            string cur = chars.FirstOrDefault(ofRank.Contains);
+            var cc = all.FirstOrDefault(c => (string)c["key"] == cur);
+            string label = cur == null ? $"{r}·{(r == 9 ? T("không", "none") : "?")}" : $"{r}·{(string)cc[En ? "nameEn" : "name"]}";
+            if (r == 9) ofRank.Add(null);
+            Ui.Btn(g, label, () =>
+            {
+                string next = ofRank[(ofRank.IndexOf(cur) + 1) % ofRank.Count];
+                var list = chars.Where(k => k != cur).ToList();
+                if (next != null) list.Add(next);
+                Emit("setOption", new JObject { ["chars"] = new JArray(list) });
+            }, Ui.Wood, Ui.Cream, 13).interactable = host && all.Count > 0;
+        }
+    }
+
+    // Dữ liệu nhân vật / công trình (luật chơi, bộ nhân vật tự chọn): lấy 1 lần từ /cards.json của chính server game
+    JObject cards;
+    bool fetchingCards;
+    void NeedCards()
+    {
+        if (cards != null || fetchingCards) return;
+        fetchingCards = true;
+        StartCoroutine(FetchCards());
+    }
+
+    System.Collections.IEnumerator FetchCards()
+    {
+        string http = Regex.Replace(server.TrimEnd('/'), "^ws", "http");
+        using (var req = UnityEngine.Networking.UnityWebRequest.Get(http + "/cards.json"))
+        {
+            yield return req.SendWebRequest();
+            if (req.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+                try { cards = JObject.Parse(req.downloadHandler.text); } catch (JsonException) { }
+        }
+        fetchingCards = false;
+        if (cards != null) Render();
     }
 
     void Play()
@@ -259,6 +432,8 @@ public class Client : MonoBehaviour
         if (me >= 0)
         {
             var dock = Ui.Box(root, Ui.Panel).At(0, 0, 16, 262, 320, 70);
+            int myPi = me;
+            dock.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + myPi; Render(); }); // bấm: xem thành phố mình
             Ui.Label(dock, $"{Crown(players[me])}<b>{Esc((string)players[me]["name"])}</b>  {Chars(players[me])}\n{Stats(players[me])}", 15, Ui.Cream, false, TextAnchor.MiddleLeft)
                 .rectTransform.Fill(14, 6, 10, 6);
         }
@@ -274,6 +449,7 @@ public class Client : MonoBehaviour
         var r = Ui.Box(root, acting ? new Color(0.45f, 0.33f, 0.1f, 0.95f) : Ui.Panel).At(0.5f, 0.5f, 0, 0, 200, 64);
         r.anchorMin = r.anchorMax = Vector2.zero; // vị trí đặt theo pixel trong LateUpdate
         Ui.Label(r, $"{Crown(p)}<b>{Esc((string)p["name"])}</b> {Chars(p)}\n{Stats(p)}", 13, Ui.Cream).rectTransform.Fill(8, 4, 8, 4);
+        r.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + i; Render(); }); // bấm ghế: xem thành phố người đó
         return r;
     }
 
@@ -570,6 +746,13 @@ public class Client : MonoBehaviour
     {
         var right = Ui.Bar(root).At(1, 1, -12, -12, 0, 52);
         clock = Ui.Label(right, "", 18, Ui.GoldHi, true).Size(56, 40);
+        if (roomInfo != null)
+        {
+            int unread = (roomInfo["chat"] as JArray ?? new JArray()).Count(m => (double)m["at"] > chatSeenAt);
+            Ui.Btn(right, unread > 0 && sheet != "chat" ? $"Chat ({unread})" : "Chat", () => Toggle("chat"), sheet == "chat" ? Ui.Gold : unread > 0 ? Ui.Danger : Ui.FieldBg, sheet == "chat" ? Ui.Ink : Ui.Cream).Size(unread > 0 ? 96 : 70, 40);
+            if (game != null) Ui.Btn(right, T("Nhật ký", "Log"), () => Toggle("log"), sheet == "log" ? Ui.Gold : Ui.FieldBg, sheet == "log" ? Ui.Ink : Ui.Cream).Size(90, 40);
+        }
+        Ui.Btn(right, T("Luật", "Rules"), () => Toggle("rules"), sheet == "rules" ? Ui.Gold : Ui.FieldBg, sheet == "rules" ? Ui.Ink : Ui.Cream).Size(70, 40);
         Ui.Btn(right, En ? "VI" : "EN", () => { En = !En; Render(); }, Ui.FieldBg, Ui.Cream).Size(56, 40);
         if (room != null) Ui.Btn(right, T("Rời", "Leave"), Leave, Ui.FieldBg, Ui.Cream).Size(70, 40);
         if (game == null) return;

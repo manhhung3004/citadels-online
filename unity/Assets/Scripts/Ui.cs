@@ -247,6 +247,33 @@ public static class Ui
         return r;
     }
 
+    // Khung cuộn dọc phủ kín area: trả về content (xếp dọc, tự cao theo nội dung)
+    public static RectTransform Scroll(RectTransform area, out ScrollRect sr)
+    {
+        sr = area.gameObject.AddComponent<ScrollRect>();
+        var view = Rect(area, "viewport").Fill();
+        view.gameObject.AddComponent<RectMask2D>();
+        view.gameObject.AddComponent<Image>().color = Color.clear; // để kéo cuộn được ở chỗ trống
+        var content = Rect(view, "content");
+        content.anchorMin = new Vector2(0, 1);
+        content.anchorMax = Vector2.one;
+        content.pivot = new Vector2(0.5f, 1);
+        content.sizeDelta = Vector2.zero;
+        var v = content.gameObject.AddComponent<VerticalLayoutGroup>();
+        v.spacing = 6;
+        v.padding = new RectOffset(4, 4, 4, 8);
+        v.childControlWidth = v.childControlHeight = true;
+        v.childForceExpandWidth = true;
+        v.childForceExpandHeight = false;
+        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        sr.viewport = view;
+        sr.content = content;
+        sr.horizontal = false;
+        sr.movementType = ScrollRect.MovementType.Clamped;
+        sr.scrollSensitivity = 30;
+        return content;
+    }
+
     // Đánh dấu lá đang được chọn: viền vàng dày + nhô lên
     public static void Selected(RectTransform card)
     {
