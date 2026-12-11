@@ -11,8 +11,15 @@ Client Unity nói chuyện với **server có sẵn** (`npm start` hoặc bản 
 
 ## Build web
 
-Menu **Citadels → Build WebGL → public/unity** → mở http://localhost:3000/unity/ (bản build không commit, đã có trong `.gitignore`).
-Lưu ý: `npm run cf:deploy` sẽ đưa luôn `public/unity/` lên Cloudflare nếu thư mục này còn ở máy.
+Menu **Citadels → Build WebGL → public/unity** → mở http://localhost:3000/unity/. Bản build **được commit** (khoảng 9MB) — push `main-cloudflare` là lên https://citadels-online.manhhung20033004.workers.dev/unity/.
+
+Máy hiện tại: Unity 6000.3.30f1 + WebGL ở `D:\Unity\Editor`, build từ bản chép ở `D:\Unity\citadels-build\unity` (Unity chạy không ổn với project trên `\\wsl.localhost`):
+
+```powershell
+robocopy \\wsl.localhost\Ubuntu-24.04\home\hungnm12\game\unity D:\Unity\citadels-build\unity /E /XD Library Temp Logs obj UserSettings
+D:\Unity\Editor\6000.3.30f1\Editor\Unity.exe -batchmode -quit -nographics -projectPath D:\Unity\citadels-build\unity -buildTarget WebGL -executeMethod CitadelsBuild.Build -logFile D:\Unity\citadels-build\build.log
+robocopy D:\Unity\citadels-build\public\unity \\wsl.localhost\Ubuntu-24.04\home\hungnm12\game\public\unity /MIR
+```
 
 ## Có gì / chưa có gì
 

@@ -19,6 +19,12 @@ public static class CitadelsBuild
         PlayerSettings.runInBackground = true;
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
         PlayerSettings.WebGL.decompressionFallback = true;
+        PlayerSettings.WebGL.template = "PROJECT:Citadels"; // Assets/WebGLTemplates/Citadels: canvas phủ cả màn, nền tối
+        PlayerSettings.productName = "Citadels";
+        // Vật liệu gốc cho khối 3D: nằm trong Resources nên shader Standard luôn được đưa vào bản build
+        // (vật liệu mặc định của CreatePrimitive bị cắt khi build WebGL → hiện màu hồng)
+        const string mat = "Assets/Resources/Base.mat";
+        if (!File.Exists(mat)) AssetDatabase.CreateAsset(new Material(Shader.Find("Standard")), mat);
     }
 
     [MenuItem("Citadels/Build WebGL → public/unity")]

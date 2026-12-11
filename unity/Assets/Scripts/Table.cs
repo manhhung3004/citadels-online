@@ -31,10 +31,6 @@ public class Table : MonoBehaviour
         RenderSettings.ambientSkyColor = Ui.Hex("#56607a");
         RenderSettings.ambientEquatorColor = Ui.Hex("#3a3028");
         RenderSettings.ambientGroundColor = Ui.Bg;
-        RenderSettings.fog = true;
-        RenderSettings.fogMode = FogMode.Exponential;
-        RenderSettings.fogDensity = 0.025f;
-        RenderSettings.fogColor = Ui.Bg;
 
         var sun = new GameObject("Sun").AddComponent<Light>();
         sun.type = LightType.Directional;
@@ -203,6 +199,7 @@ public class Table : MonoBehaviour
     static Material Mat(Color c)
     {
         if (mats.TryGetValue(c, out var m)) return m;
+        if (!baseMat) baseMat = Resources.Load<Material>("Base"); // tạo bởi Editor/CitadelsBuild.cs
         if (!baseMat)
         {
             var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
