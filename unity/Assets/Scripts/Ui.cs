@@ -205,7 +205,7 @@ public static class Ui
     }
 
     // Lá bài: dải màu + tên, đồng vàng ở góc (giá công trình / số nhân vật), ảnh minh hoạ (nếu có), dòng mô tả
-    public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click, Texture art = null)
+    public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click, Texture art = null, Color? artTint = null)
     {
         var r = Box(parent, Parch);
         r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -4);
@@ -232,6 +232,7 @@ public static class Ui
             pic.anchoredPosition = new Vector2(0, -50);
             var ri = pic.gameObject.AddComponent<RawImage>();
             ri.texture = art;
+            ri.color = artTint ?? Color.white; // icon trắng → tô màu
             ri.raycastTarget = false;
             ri.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
         }

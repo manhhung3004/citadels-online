@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -13,8 +14,22 @@ public class Table : MonoBehaviour
     public readonly List<Vector3> Anchors = new List<Vector3>(); // chỗ đặt nhãn tên từng người (toạ độ thế giới)
     float yaw, dist = 12.5f, lastX, busyUntil;
     bool dragging, idle = true;
-    readonly List<Transform> plots = new List<Transform>();
-    readonly List<string> sigs = new List<string>();
+
+    // 1 khu đất đã dựng: chỉ dựng lại phần thay đổi (nền / công trình / xu / vương miện / tượng nhân vật) để
+    // chuyển động của phần mới không bị cắt khi state khác tới
+    class Plot
+    {
+        public Transform root, ground, city, coins, crown, figs;
+        public Renderer edge;
+        public string size, citySig, crownSig, figSig;
+        public int gold = -1;
+        public bool ready; // đã dựng lần đầu (lần đầu không chạy hiệu ứng)
+        public HashSet<int> ids = new HashSet<int>();
+    }
+
+    readonly List<Plot> plots = new List<Plot>();
+    Transform center; // tượng nhân vật đang được gọi, đứng giữa bàn
+    string centerKey;
     static readonly List<Transform> spinners = new List<Transform>(); // cánh cối xay gió / bánh xe nước
     static Material baseMat;
     static Mesh smooth;
@@ -75,9 +90,8 @@ public class Table : MonoBehaviour
         int n = players?.Count ?? 0, me = Mathf.Max(0, (int?)g?["me"] ?? 0), actor = (int?)g?["actor"] ?? -1;
         if (plots.Count != n)
         {
-            foreach (var p in plots) Destroy(p.gameObject);
+            foreach (var p in plots) Destroy(p.root.gameObject);
             plots.Clear();
-            sigs.Clear();
         }
         Anchors.Clear();
         float width = Mathf.Min(3.1f, 2 * Mathf.PI * R / Mathf.Max(n, 1) * 0.86f);
@@ -85,23 +99,144 @@ public class Table : MonoBehaviour
         {
             float a = (i - me) * Mathf.PI * 2 / n;
             var dir = new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a));
-            if (plots.Count <= i)
-            {
-                var t = new GameObject("plot" + i).transform;
-                t.SetParent(transform, false);
-                plots.Add(t);
-                sigs.Add("");
-            }
-            var plot = plots[i];
-            plot.localPosition = dir * R;
-            plot.localRotation = Quaternion.LookRotation(-dir);
+            if (plots.Count <= i) plots.Add(NewPlot(i));
+            var pl = plots[i];
+            pl.root.localPosition = dir * R;
+            pl.root.localRotation = Quaternion.LookRotation(-dir);
             Anchors.Add(dir * (R + 1.4f) + Vector3.up * 0.3f);
             var p = players[i];
-            string sig = $"{p["city"]}|{p["gold"]}|{p["hasCrown"]}|{i == actor}|{width}";
-            if (sig == sigs[i]) continue;
-            sigs[i] = sig;
-            foreach (Transform c in plot) Destroy(c.gameObject);
-            BuildPlot(plot, p, width, i == actor);
+            Ground(pl, width);
+            pl.edge.sharedMaterial = Mat(i == actor ? Ui.Hex("#c9a24a") : Ui.Hex("#6f6a62"));
+            City(pl, p["city"] as JArray ?? new JArray(), width);
+            Coins(pl, (int?)p["gold"] ?? 0, width);
+            CrownPart(pl, (bool?)p["hasCrown"] == true, width);
+            Figures(pl, p["chars"] as JArray ?? new JArray(), g["cast"] as JObject, width);
+            pl.ready = true;
+        }
+        // Nhân vật đang được gọi: tượng lớn giữa bàn, mọc lên khi đổi người
+        var turn = g?["turn"] as JObject;
+        string key = (string)turn?["key"];
+        if (key != centerKey)
+        {
+            if (center) Destroy(center.gameObject);
+            centerKey = key;
+            if (key != null)
+            {
+                center = Figure(transform, key, (int?)turn["rank"] ?? 1, 1.3f);
+                center.localPosition = new Vector3(0, 0.03f, 0);
+                Anim.Rise(center, 0, 0.7f);
+                Anim.Puff(center.position + Vector3.up * 0.2f, Ui.GoldHi, 16, 1.6f, 1.2f, 0.07f, 0.9f);
+            }
+        }
+    }
+
+    Plot NewPlot(int i)
+    {
+        var pl = new Plot { root = new GameObject("plot" + i).transform };
+        pl.root.SetParent(transform, false);
+        Transform Child(string name) { var t = new GameObject(name).transform; t.SetParent(pl.root, false); return t; }
+        pl.ground = Child("ground");
+        pl.city = Child("city");
+        pl.coins = Child("coins");
+        pl.crown = Child("crown");
+        pl.figs = Child("figures");
+        return pl;
+    }
+
+    // Nền đất + viền (viền vàng = người đang hành động) + cây ở 2 góc phía trong bàn; đổi bề rộng thì dựng lại mọi phần
+    void Ground(Plot pl, float width)
+    {
+        string size = width.ToString("F3");
+        if (pl.size == size) return;
+        pl.size = size;
+        pl.citySig = pl.crownSig = pl.figSig = null;
+        pl.gold = -1;
+        foreach (Transform c in pl.ground) Destroy(c.gameObject);
+        pl.edge = Part(pl.ground, PrimitiveType.Cube, Ui.Hex("#6f6a62"), new Vector3(0, 0.04f, 0), new Vector3(width, 0.08f, 2.1f)).GetComponent<Renderer>();
+        Part(pl.ground, PrimitiveType.Cube, Ui.Hex("#4f6b3a"), new Vector3(0, 0.085f, 0), new Vector3(width - 0.14f, 0.02f, 1.96f));
+        foreach (float sx in new[] { -1f, 1f })
+            Piece(pl.ground, sx < 0 ? "tree" : "tree-high", new Vector3(sx * (width / 2 - 0.2f), 0.095f, 0.85f)).localScale = Vector3.one * 0.3f;
+    }
+
+    // Công trình: nhà mới mọc lên kèm bụi; nhà bị phá / bị lấy → khói
+    void City(Plot pl, JArray city, float width)
+    {
+        string sig = city.ToString(Newtonsoft.Json.Formatting.None);
+        if (sig == pl.citySig) return;
+        pl.citySig = sig;
+        foreach (Transform c in pl.city) Destroy(c.gameObject);
+        var now = new HashSet<int>();
+        foreach (var c in city) now.Add((int)c["id"]);
+        int k = city.Count, cols = Mathf.Max(4, Mathf.CeilToInt(k / 2f)), fresh = 0;
+        float cell = (width - 0.2f) / cols, s = Mathf.Min(0.7f, cell * 0.85f);
+        for (int j = 0; j < k; j++)
+        {
+            var b = new GameObject("district").transform;
+            b.SetParent(pl.city, false);
+            b.localPosition = new Vector3(-(width - 0.2f) / 2 + cell * (j % cols + 0.5f), 0.095f, j < cols ? 0.38f : -0.32f);
+            District(b, city[j], s);
+            if (pl.ready && !pl.ids.Contains((int)city[j]["id"]))
+            {
+                Anim.Rise(b, fresh * 0.1f);
+                Anim.Puff(b.position + Vector3.up * 0.08f, Ui.Hex("#d8c8a8"), 14, 1.4f, 0.7f, 0.07f, 0.8f);
+                fresh++;
+            }
+        }
+        foreach (var id in pl.ids)
+            if (pl.ready && !now.Contains(id)) { Anim.Puff(pl.city.position + Vector3.up * 0.3f, Ui.Hex("#4a4440"), 22, 0.9f, 1.6f, 0.13f, 1.4f); break; }
+        pl.ids = now;
+    }
+
+    // Xu vàng (tối đa 15): xu mới rơi xuống + lấp lánh
+    void Coins(Plot pl, int gold, float width)
+    {
+        gold = Mathf.Min(15, gold);
+        if (gold == pl.gold) return;
+        int before = pl.gold;
+        pl.gold = gold;
+        foreach (Transform c in pl.coins) Destroy(c.gameObject);
+        Transform top = null;
+        for (int j = 0; j < gold; j++)
+        {
+            top = Part(pl.coins, PrimitiveType.Cylinder, Ui.Gold, new Vector3(width / 2 - 0.22f - (j / 5) * 0.27f, 0.11f + (j % 5) * 0.045f, -0.85f), new Vector3(0.22f, 0.02f, 0.22f)).transform;
+            if (pl.ready && before >= 0 && j >= before) Anim.Drop(top, (j - before) * 0.07f);
+        }
+        if (pl.ready && before >= 0 && gold > before && top) Anim.Puff(top.position + Vector3.up * 0.1f, Ui.GoldHi, 8, 0.7f, 1.3f, 0.05f, 0.7f);
+    }
+
+    void CrownPart(Plot pl, bool on, float width)
+    {
+        string sig = on + "|" + width;
+        if (sig == pl.crownSig) return;
+        bool gained = pl.ready && on && pl.crownSig != null && pl.crownSig.StartsWith("False");
+        pl.crownSig = sig;
+        foreach (Transform c in pl.crown) Destroy(c.gameObject);
+        if (!on) return;
+        Crown(pl.crown, new Vector3(-width / 2 + 0.3f, 0.1f, -0.83f));
+        if (gained)
+        {
+            Anim.Rise(pl.crown, 0, 0.6f);
+            Anim.Puff(pl.crown.TransformPoint(new Vector3(-width / 2 + 0.3f, 0.3f, -0.83f)), Ui.GoldHi, 14, 1f, 1.4f, 0.06f, 0.9f);
+        }
+    }
+
+    // Tượng nhỏ các nhân vật đã lộ diện của người này, đứng ở mép ngoài khu đất
+    void Figures(Plot pl, JArray ranks, JObject cast, float width)
+    {
+        var keys = new List<(string key, int rank)>();
+        foreach (var r in ranks)
+            if (cast?[r.ToString()] is JObject c) keys.Add(((string)c["key"], (int)r));
+        string sig = string.Join(",", keys.Select(k => k.key)) + "|" + width;
+        if (sig == pl.figSig) return;
+        bool animate = pl.ready && pl.figSig != null;
+        var old = new HashSet<string>(pl.figSig?.Split('|')[0].Split(',') ?? new string[0]);
+        pl.figSig = sig;
+        foreach (Transform c in pl.figs) Destroy(c.gameObject);
+        for (int i = 0; i < keys.Count; i++)
+        {
+            var f = Figure(pl.figs, keys[i].key, keys[i].rank, 0.45f);
+            f.localPosition = new Vector3(-width / 2 + 0.75f + i * 0.34f, 0.095f, -0.78f);
+            if (animate && !old.Contains(keys[i].key)) Anim.Rise(f);
         }
     }
 
@@ -120,33 +255,11 @@ public class Table : MonoBehaviour
         Cam.transform.LookAt(rot * new Vector3(0, 0, -2.6f)); // nhìn lệch về phía mình để khu đất của mình không bị hàng bài che
         spinners.RemoveAll(t => !t);
         foreach (var t in spinners) t.Rotate(Time.deltaTime * 40, 0, 0, Space.Self);
-        // Đỡ nóng máy: đang chạm / kéo / vừa đổi trạng thái thì vẽ đủ khung hình; đứng yên thì vẽ 1/3 (phòng chờ bàn tự xoay: 1/2)
+        if (center) center.Rotate(0, Time.deltaTime * 18, 0); // tượng giữa bàn xoay chậm
+        // Đỡ nóng máy: đang chạm / kéo / vừa đổi trạng thái / đang có hiệu ứng thì vẽ đủ khung hình;
+        // đứng yên thì vẽ 1/3 (phòng chờ bàn tự xoay: 1/2)
         if (Input.GetMouseButton(0) || Input.mouseScrollDelta.y != 0) busyUntil = Time.unscaledTime + 1f;
-        UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = Time.unscaledTime < busyUntil ? 1 : idle ? 2 : 3;
-    }
-
-    void BuildPlot(Transform plot, JToken p, float width, bool active)
-    {
-        Part(plot, PrimitiveType.Cube, active ? Ui.Hex("#c9a24a") : Ui.Hex("#6f6a62"), new Vector3(0, 0.04f, 0), new Vector3(width, 0.08f, 2.1f));
-        Part(plot, PrimitiveType.Cube, Ui.Hex("#4f6b3a"), new Vector3(0, 0.085f, 0), new Vector3(width - 0.14f, 0.02f, 1.96f));
-        // Cây ở 2 góc phía trong bàn
-        foreach (float sx in new[] { -1f, 1f })
-            Piece(plot, sx < 0 ? "tree" : "tree-high", new Vector3(sx * (width / 2 - 0.2f), 0.095f, 0.85f)).localScale = Vector3.one * 0.3f;
-        var city = p["city"] as JArray;
-        int k = city?.Count ?? 0, cols = Mathf.Max(4, Mathf.CeilToInt(k / 2f));
-        float cell = (width - 0.2f) / cols, s = Mathf.Min(0.7f, cell * 0.85f);
-        for (int j = 0; j < k; j++)
-        {
-            var b = new GameObject("district").transform;
-            b.SetParent(plot, false);
-            b.localPosition = new Vector3(-(width - 0.2f) / 2 + cell * (j % cols + 0.5f), 0.095f, j < cols ? 0.38f : -0.32f);
-            District(b, city[j], s);
-        }
-        // Vàng: chồng xu ở góc ngoài bên phải (tối đa 15 xu)
-        int gold = Mathf.Min(15, (int?)p["gold"] ?? 0);
-        for (int j = 0; j < gold; j++)
-            Part(plot, PrimitiveType.Cylinder, Ui.Gold, new Vector3(width / 2 - 0.22f - (j / 5) * 0.27f, 0.11f + (j % 5) * 0.045f, -0.85f), new Vector3(0.22f, 0.02f, 0.22f));
-        if ((bool?)p["hasCrown"] == true) Crown(plot, new Vector3(-width / 2 + 0.3f, 0.1f, -0.83f));
+        UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = Time.unscaledTime < Mathf.Max(busyUntil, Anim.BusyUntil) ? 1 : idle ? 2 : 3;
     }
 
     // Mỗi màu 1 kiểu công trình ráp từ mảnh Kenney (ô 1×1, sau đó thu nhỏ theo ô đất); giá càng cao càng nhiều tầng.
@@ -222,9 +335,12 @@ public class Table : MonoBehaviour
     static Camera studio;
     static readonly Vector3 Studio = new Vector3(100, 0, 100);
 
-    public static Texture Art(JToken c)
+    public static Texture Art(JToken c) => Snap($"{c["color"]}|{c["cost"]}|{c["key"]}", b => District(b, c, 1));
+    // Ảnh lá nhân vật: tượng của nhân vật đó (tượng cao gầy → kéo gần hơn)
+    public static Texture CharArt(string key, int rank) => Snap("char|" + key, b => Figure(b, key, rank, 1), 0.72f);
+
+    static Texture Snap(string id, System.Action<Transform> build, float zoom = 1)
     {
-        string id = $"{c["color"]}|{c["cost"]}|{c["key"]}";
         if (arts.TryGetValue(id, out var tex)) return tex;
         if (!studio)
         {
@@ -236,12 +352,12 @@ public class Table : MonoBehaviour
         }
         var b = new GameObject("art").transform;
         b.position = Studio;
-        District(b, c, 1);
+        build(b);
         // Canh khung theo kích thước công trình (sạp chợ thấp, tháp cao): nhìn chéo từ trước-trái, hơi cao
         var rs = b.GetComponentsInChildren<Renderer>();
         var box = rs[0].bounds;
         foreach (var r in rs) box.Encapsulate(r.bounds);
-        float fit = box.extents.magnitude / Mathf.Sin(studio.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        float fit = zoom * box.extents.magnitude / Mathf.Sin(studio.fieldOfView * 0.5f * Mathf.Deg2Rad);
         studio.transform.position = box.center + new Vector3(-0.38f, 0.42f, -0.82f).normalized * fit;
         studio.transform.LookAt(box.center);
         var rt = new RenderTexture(192, 192, 16, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
@@ -279,6 +395,156 @@ public class Table : MonoBehaviour
             float a = i * Mathf.PI * 2 / 5;
             Part(plot, PrimitiveType.Sphere, Ui.Gold, at + new Vector3(Mathf.Cos(a) * 0.15f, 0.17f, Mathf.Sin(a) * 0.15f), Vector3.one * 0.07f);
         }
+    }
+
+    // Tượng nhân vật kiểu quân cờ: đế, áo choàng hình nón (màu theo số), đầu, mũ theo số, đồ cầm tay theo nhân vật.
+    // Cao ~1 đơn vị (trước khi nhân scale), mặt quay về −z
+    static readonly string[] Robes = { "#34303d", "#6b4a2b", "#5b3f8a", "#d9a520", "#3c78d0", "#36985a", "#8a7350", "#c4402f", "#a0507a" };
+
+    public static Transform Figure(Transform parent, string key, int rank, float scale)
+    {
+        var f = new GameObject("figure-" + key).transform;
+        f.SetParent(parent, false);
+        f.localScale = Vector3.one * scale;
+        rank = Mathf.Clamp(rank, 1, 9);
+        Color robe = Ui.Hex(Robes[rank - 1]), gold = Ui.Gold;
+        Round(Part(f, PrimitiveType.Cylinder, Ui.Hex("#2a2420"), new Vector3(0, 0.03f, 0), new Vector3(0.56f, 0.03f, 0.56f)));
+        Cone(f, robe, new Vector3(0, 0.06f, 0), 0.5f, 0.66f);
+        Part(f, PrimitiveType.Sphere, Ui.Hex("#e9c7a1"), new Vector3(0, 0.8f, 0), Vector3.one * 0.27f);
+        foreach (float ex in new[] { -0.05f, 0.05f }) Part(f, PrimitiveType.Sphere, Ui.Hex("#1a1410"), new Vector3(ex, 0.82f, -0.122f), Vector3.one * 0.035f); // mắt
+        switch (rank)
+        {
+            case 1: Cone(f, Ui.Hex("#1e1b24"), new Vector3(0, 0.74f, 0), 0.34f, 0.34f); break; // mũ trùm đen
+            case 2: Cone(f, Ui.Hex("#4a3420"), new Vector3(0, 0.75f, 0), 0.33f, 0.3f); break; // mũ trùm nâu
+            case 3: // mũ phù thuỷ có vành
+                Part(f, PrimitiveType.Cylinder, robe, new Vector3(0, 0.9f, 0), new Vector3(0.42f, 0.012f, 0.42f));
+                Cone(f, robe, new Vector3(0, 0.9f, 0), 0.26f, 0.5f);
+                break;
+            case 4: // vương miện
+                Part(f, PrimitiveType.Cylinder, gold, new Vector3(0, 0.95f, 0), new Vector3(0.25f, 0.04f, 0.25f));
+                for (int i = 0; i < 5; i++)
+                {
+                    float a = i * Mathf.PI * 2 / 5;
+                    Part(f, PrimitiveType.Sphere, Ui.GoldHi, new Vector3(Mathf.Cos(a) * 0.11f, 1.01f, Mathf.Sin(a) * 0.11f), Vector3.one * 0.05f);
+                }
+                break;
+            case 5: // mũ giám mục
+                Cone(f, Ui.Hex("#f2ead8"), new Vector3(0, 0.87f, 0), 0.22f, 0.4f);
+                Part(f, PrimitiveType.Cylinder, gold, new Vector3(0, 0.89f, 0), new Vector3(0.23f, 0.015f, 0.23f));
+                break;
+            case 6: // mũ nồi thương nhân
+                Part(f, PrimitiveType.Sphere, Ui.Hex("#2f6b45"), new Vector3(0, 0.93f, 0), new Vector3(0.32f, 0.12f, 0.32f));
+                break;
+            case 7: // mũ thợ xây
+                Part(f, PrimitiveType.Sphere, Ui.Hex("#e0b040"), new Vector3(0, 0.9f, 0), new Vector3(0.3f, 0.2f, 0.3f));
+                Part(f, PrimitiveType.Cylinder, Ui.Hex("#e0b040"), new Vector3(0, 0.88f, 0), new Vector3(0.36f, 0.01f, 0.36f));
+                break;
+            case 8: // mũ sắt + chùm lông đỏ
+                Part(f, PrimitiveType.Sphere, Ui.Hex("#9aa0a8"), new Vector3(0, 0.86f, 0), new Vector3(0.3f, 0.25f, 0.3f));
+                Part(f, PrimitiveType.Cube, Ui.Hex("#c4402f"), new Vector3(0, 1.02f, 0), new Vector3(0.04f, 0.12f, 0.16f));
+                break;
+            default: // vương miện nhỏ có ngọc
+                Part(f, PrimitiveType.Cylinder, gold, new Vector3(0, 0.94f, 0), new Vector3(0.22f, 0.02f, 0.22f));
+                Part(f, PrimitiveType.Sphere, Ui.Hex("#c58bff"), new Vector3(0, 0.97f, -0.1f), Vector3.one * 0.05f);
+                break;
+        }
+        Prop(f, key);
+        return f;
+    }
+
+    // Đồ cầm tay theo nhân vật (bên phải tượng)
+    static void Prop(Transform f, string key)
+    {
+        Color steel = Ui.Hex("#c9ced6"), gold = Ui.Gold, wood = Ui.Hex("#6b4426"), paper = Ui.Hex("#f2ead8");
+        var h = new Vector3(0.27f, 0.42f, -0.08f);
+        var up = Vector3.up;
+        var flat = Quaternion.Euler(90, 0, 0);
+        var side = Quaternion.Euler(0, 0, 90);
+        switch (key)
+        {
+            case "assassin": Part(f, PrimitiveType.Cube, steel, h + up * 0.12f, new Vector3(0.03f, 0.26f, 0.07f)); break; // dao
+            case "witch": Part(f, PrimitiveType.Cylinder, wood, h + up * 0.15f, new Vector3(0.025f, 0.32f, 0.025f)); Cone(f, Ui.Hex("#b08a40"), h - up * 0.2f, 0.12f, 0.16f); break; // chổi
+            case "magistrate": case "architect": // búa
+                Part(f, PrimitiveType.Cube, wood, h + up * 0.06f, new Vector3(0.035f, 0.24f, 0.035f));
+                Part(f, PrimitiveType.Cube, key == "architect" ? steel : wood, h + up * 0.19f, new Vector3(0.15f, 0.07f, 0.07f));
+                break;
+            case "thief": Part(f, PrimitiveType.Sphere, Ui.Hex("#7a5a30"), h, Vector3.one * 0.17f); break; // túi
+            case "spy": Part(f, PrimitiveType.Cylinder, gold, h + up * 0.1f, new Vector3(0.05f, 0.1f, 0.05f), side); break; // ống nhòm
+            case "blackmailer": case "diplomat": case "patrician": // thư / cuộn giấy
+                if (key == "blackmailer") Part(f, PrimitiveType.Cube, paper, h + up * 0.1f, new Vector3(0.15f, 0.1f, 0.01f));
+                else Part(f, PrimitiveType.Cylinder, paper, h + up * 0.1f, new Vector3(0.06f, 0.09f, 0.06f), side);
+                break;
+            case "magician": Part(f, PrimitiveType.Sphere, Ui.Hex("#9fd0ff"), h + up * 0.12f, Vector3.one * 0.13f); break; // quả cầu
+            case "wizard": case "abbot": // gậy
+                Part(f, PrimitiveType.Cylinder, key == "abbot" ? gold : wood, h + up * 0.15f, new Vector3(0.026f, 0.4f, 0.026f));
+                Part(f, PrimitiveType.Sphere, key == "abbot" ? gold : Ui.Hex("#7dffb0"), h + up * 0.57f, Vector3.one * 0.08f);
+                break;
+            case "seer": Part(f, PrimitiveType.Sphere, Ui.Hex("#c58bff"), h + up * 0.1f, Vector3.one * 0.15f); break; // cầu pha lê
+            case "king": // quyền trượng
+                Part(f, PrimitiveType.Cylinder, gold, h + up * 0.12f, new Vector3(0.03f, 0.2f, 0.03f));
+                Part(f, PrimitiveType.Sphere, gold, h + up * 0.34f, Vector3.one * 0.07f);
+                break;
+            case "emperor": Part(f, PrimitiveType.Sphere, gold, h + up * 0.1f, Vector3.one * 0.12f); Part(f, PrimitiveType.Cube, gold, h + up * 0.19f, new Vector3(0.02f, 0.06f, 0.02f)); break;
+            case "bishop": case "cardinal": case "scholar": // sách
+                Part(f, PrimitiveType.Cube, Ui.Hex(key == "bishop" ? "#8b2a2a" : key == "cardinal" ? "#5b2a6b" : "#6b4a2b"), h + up * 0.08f, new Vector3(0.12f, 0.15f, 0.05f));
+                break;
+            case "merchant": case "taxcollector": // túi vàng / chồng xu
+                Part(f, PrimitiveType.Sphere, gold, h, Vector3.one * 0.15f);
+                Part(f, PrimitiveType.Cylinder, Ui.GoldHi, h + new Vector3(0.02f, -0.18f, -0.05f), new Vector3(0.1f, 0.012f, 0.1f));
+                break;
+            case "alchemist": Part(f, PrimitiveType.Sphere, Ui.Hex("#7dffb0"), h + up * 0.08f, Vector3.one * 0.12f); Part(f, PrimitiveType.Cylinder, Ui.Hex("#cfe8d8"), h + up * 0.17f, new Vector3(0.04f, 0.05f, 0.04f)); break; // bình
+            case "trader": Part(f, PrimitiveType.Cylinder, gold, h + up * 0.1f, new Vector3(0.14f, 0.012f, 0.14f), flat); break; // đồng xu lớn
+            case "navigator": Part(f, PrimitiveType.Cylinder, Ui.Hex("#3c78d0"), h + up * 0.1f, new Vector3(0.14f, 0.012f, 0.14f), flat); break; // la bàn
+            case "warlord": // kiếm
+                Part(f, PrimitiveType.Cube, steel, h + up * 0.22f, new Vector3(0.035f, 0.42f, 0.07f));
+                Part(f, PrimitiveType.Cube, gold, h + up * 0.02f, new Vector3(0.14f, 0.03f, 0.04f));
+                break;
+            case "marshal": Round(Part(f, PrimitiveType.Cylinder, Ui.Hex("#c4402f"), h + new Vector3(0.04f, 0.06f, 0), new Vector3(0.26f, 0.015f, 0.26f), side)); break; // khiên
+            case "queen": Part(f, PrimitiveType.Sphere, Ui.Hex("#ff6b8a"), h + up * 0.14f, Vector3.one * 0.08f); Part(f, PrimitiveType.Cylinder, Ui.Hex("#36985a"), h, new Vector3(0.015f, 0.12f, 0.015f)); break; // hoa
+            case "artist": Part(f, PrimitiveType.Cylinder, wood, h + up * 0.12f, new Vector3(0.025f, 0.18f, 0.025f)); Part(f, PrimitiveType.Sphere, Ui.Hex("#3c78d0"), h + up * 0.3f, Vector3.one * 0.05f); break; // cọ vẽ
+        }
+    }
+
+    // Khối nón (bán kính 0.5, cao 1, đáy ở y = 0; 20 mặt, mỗi mặt phẳng — hợp kiểu low-poly) cho áo choàng & mũ
+    static Mesh cone;
+    static void Cone(Transform parent, Color c, Vector3 pos, float d, float h)
+    {
+        if (!cone)
+        {
+            const int n = 20;
+            var v = new List<Vector3>();
+            var nr = new List<Vector3>();
+            var tri = new List<int>();
+            for (int i = 0; i < n; i++)
+            {
+                float a0 = i * Mathf.PI * 2 / n, a1 = (i + 1) * Mathf.PI * 2 / n, am = (a0 + a1) / 2;
+                var normal = new Vector3(Mathf.Cos(am), 0.5f, Mathf.Sin(am)).normalized;
+                int k = v.Count;
+                v.Add(new Vector3(Mathf.Cos(a0) * 0.5f, 0, Mathf.Sin(a0) * 0.5f));
+                v.Add(Vector3.up);
+                v.Add(new Vector3(Mathf.Cos(a1) * 0.5f, 0, Mathf.Sin(a1) * 0.5f));
+                nr.Add(normal);
+                nr.Add(normal);
+                nr.Add(normal);
+                tri.AddRange(new[] { k + 1, k + 2, k });
+            }
+            int c0 = v.Count;
+            v.Add(Vector3.zero);
+            nr.Add(Vector3.down);
+            for (int i = 0; i <= n; i++)
+            {
+                float a = i * Mathf.PI * 2 / n;
+                v.Add(new Vector3(Mathf.Cos(a) * 0.5f, 0, Mathf.Sin(a) * 0.5f));
+                nr.Add(Vector3.down);
+            }
+            for (int i = 0; i < n; i++) tri.AddRange(new[] { c0, c0 + i + 1, c0 + i + 2 });
+            cone = new Mesh();
+            cone.SetVertices(v);
+            cone.SetNormals(nr);
+            cone.SetTriangles(tri, 0);
+            cone.RecalculateBounds();
+        }
+        Part(parent, PrimitiveType.Cube, c, pos, new Vector3(d, h, d)).GetComponent<MeshFilter>().sharedMesh = cone;
     }
 
     static GameObject Part(Transform parent, PrimitiveType type, Color c, Vector3 pos, Vector3 scale, Quaternion? rot = null)
@@ -335,7 +601,7 @@ public class Table : MonoBehaviour
     }
 
     // 1 vật liệu cho mỗi màu (dùng chung), nhân bản từ vật liệu gốc
-    static Material Mat(Color c)
+    public static Material Mat(Color c)
     {
         if (mats.TryGetValue(c, out var m)) return m;
         if (!baseMat) baseMat = Resources.Load<Material>("Base"); // tạo bởi Editor/CitadelsBuild.cs

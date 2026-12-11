@@ -138,7 +138,9 @@ public class Client : MonoBehaviour
     void OnState(JObject data)
     {
         roomInfo = data?["room"] as JObject;
+        var prev = game;
         game = data?["game"] as JObject;
+        Announce(prev, game);
         if (roomInfo == null && room != null)
         {
             // bị mời ra / tự rời / phòng không còn → về trang chủ
@@ -162,6 +164,30 @@ public class Client : MonoBehaviour
         }
         table.Sync(game);
         Render();
+    }
+
+    // Chữ thông báo lớn khi có mốc mới: vòng mới, nhân vật được gọi (lượt của mình nổi bật), kết thúc ván
+    void Announce(JObject a, JObject b)
+    {
+        if (b == null) return;
+        string phase = (string)b["phase"];
+        if (phase == "ended")
+        {
+            if ((string)a?["phase"] != "ended" && b["results"] is JArray res && res.Count > 0)
+                Anim.Banner(canvas, T("Kết thúc ván", "Game over"), T($"{Esc((string)res[0]["name"])} thắng với {res[0]["total"]} điểm", $"{Esc((string)res[0]["name"])} wins with {res[0]["total"]} points"), Ui.GoldHi);
+            return;
+        }
+        int round = (int?)b["round"] ?? 0;
+        if (a == null || (int?)a["round"] != round)
+        {
+            Anim.Banner(canvas, T($"Vòng {round}", $"Round {round}"), T("Chọn nhân vật", "Choose characters"), Ui.GoldHi);
+            return;
+        }
+        var ta = a["turn"] as JObject;
+        var tb = b["turn"] as JObject;
+        if (tb == null || (ta != null && (int?)ta["rank"] == (int?)tb["rank"])) return;
+        bool mine = (int?)tb["pi"] == (int?)b["me"];
+        Anim.Banner(canvas, CharName((int)tb["rank"]), mine ? T("Lượt của bạn!", "Your turn!") : PName((int)tb["pi"]), mine ? Ui.GoldHi : Ui.Cream);
     }
 
     void Emit(string ev, JToken data = null) =>
@@ -242,7 +268,7 @@ public class Client : MonoBehaviour
             if (city.Count == 0) Ui.Label(list, T("Chưa xây công trình nào", "No districts built yet"), 14, Ui.Muted);
             var g = Ui.Grid(list, 104, 150, Mathf.Max(1, Mathf.FloorToInt((p.sizeDelta.x - 28) / 116)));
             g.GetComponent<GridLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
-            foreach (var c in city) Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), null, Table.Art(c));
+            foreach (var c in city) Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), null, ArtOf(c), TintOf(c));
         }
         if (sheet == "log" || sheet == "chat") { Canvas.ForceUpdateCanvases(); sr.verticalNormalizedPosition = 0; } // xem tin mới nhất ở đáy
     }
@@ -264,6 +290,8 @@ public class Client : MonoBehaviour
         Ui.Label(list, T("Công trình tím", "Unique districts"), 16, Ui.Gold, true, TextAnchor.MiddleLeft);
         foreach (var u in cards["uniques"] as JArray ?? new JArray())
             Ui.Label(list, $"<b>{(string)u[En ? "nameEn" : "name"]}</b> ({u["cost"]}) — {(string)u[En ? "descEn" : "desc"]}", 13, Ui.Cream, false, TextAnchor.UpperLeft);
+        Ui.Label(list, T("Icon: game-icons.net (Lorc, Delapouite & cộng sự) — CC BY 3.0 · Mô hình nhà: Kenney — CC0",
+            "Icons: game-icons.net (Lorc, Delapouite & contributors) — CC BY 3.0 · Building models: Kenney — CC0"), 12, Ui.Muted, false, TextAnchor.UpperLeft);
     }
 
     void Toggle(string s) { sheet = sheet == s ? null : s; Render(); }
@@ -467,9 +495,10 @@ public class Client : MonoBehaviour
             int cid = (int)c["id"];
             bool can = mine && costs?[cid.ToString()] is JObject info && info["why"]?.Type == JTokenType.Null;
             float off = i - (n - 1) / 2f;
-            var card = Ui.Card(area, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), can ? () => Act("build", "cardId", cid) : (Action)null, Table.Art(c));
+            var card = Ui.Card(area, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), can ? () => Act("build", "cardId", cid) : (Action)null, ArtOf(c), TintOf(c));
             card.At(0.5f, 0, off * step, -off * off * 1.5f, 112, 160);
             card.localRotation = Quaternion.Euler(0, 0, -off * 2.5f);
+            card.gameObject.AddComponent<Hover>();
             if (mine && !can) card.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
         }
     }
@@ -482,7 +511,7 @@ public class Client : MonoBehaviour
             foreach (var c in drawn)
             {
                 int cid = (int)c["id"];
-                Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("keepCard", "cardId", cid), Table.Art(c));
+                Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("keepCard", "cardId", cid), ArtOf(c), TintOf(c));
             }
             return;
         }
@@ -666,7 +695,7 @@ public class Client : MonoBehaviour
         {
             int cid = (int)c["id"];
             var card = Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c),
-                multi ? () => { if (!picks.Remove(cid)) picks.Add(cid); Render(); } : (Action)(() => UseSkill(new JObject { ["cardId"] = cid }, "laboratory")), Table.Art(c));
+                multi ? () => { if (!picks.Remove(cid)) picks.Add(cid); Render(); } : (Action)(() => UseSkill(new JObject { ["cardId"] = cid }, "laboratory")), ArtOf(c), TintOf(c));
             if (picks.Contains(cid)) Ui.Selected(card);
         }
         if (multi) Ui.Btn(popBar, T($"Đổi {picks.Count} lá", $"Redraw {picks.Count}"), confirm).Size(150, 44).interactable = picks.Count > 0;
@@ -680,7 +709,7 @@ public class Client : MonoBehaviour
         foreach (var c in cards)
         {
             int cid = (int)c["id"];
-            Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Emit("action", new JObject { ["type"] = "wizardTake", ["cardId"] = cid, ["build"] = wizBuild }), Table.Art(c));
+            Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Emit("action", new JObject { ["type"] = "wizardTake", ["cardId"] = cid, ["build"] = wizBuild }), ArtOf(c), TintOf(c));
         }
         Ui.Btn(popBar, T("Giữ trên tay", "Keep in hand"), () => { wizBuild = false; Render(); }, wizBuild ? Ui.FieldBg : Ui.Gold, wizBuild ? Ui.Cream : Ui.Ink).Size(150, 44);
         Ui.Btn(popBar, T("Xây ngay", "Build now"), () => { wizBuild = true; Render(); }, wizBuild ? Ui.Gold : Ui.FieldBg, wizBuild ? Ui.Ink : Ui.Cream).Size(130, 44);
@@ -694,7 +723,7 @@ public class Client : MonoBehaviour
         foreach (var c in hand)
         {
             int cid = (int)c["id"];
-            Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("give", "cardId", cid), Table.Art(c));
+            Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("give", "cardId", cid), ArtOf(c), TintOf(c));
         }
     }
 
@@ -706,7 +735,8 @@ public class Client : MonoBehaviour
         {
             int r = (int)o;
             var c = game["cast"]?[r.ToString()] as JObject;
-            Ui.Card(g, c == null ? "?" : (string)c[En ? "nameEn" : "name"], r, (string)c?["color"], c == null ? "" : (string)c[En ? "descEn" : "desc"], () => Act("pick", "rank", r));
+            Ui.Card(g, c == null ? "?" : (string)c[En ? "nameEn" : "name"], r, (string)c?["color"], c == null ? "" : (string)c[En ? "descEn" : "desc"], () => Act("pick", "rank", r),
+                c == null ? null : Icon((string)c["key"]), c == null ? (Color?)null : CharTint(c));
         }
     }
 
@@ -810,6 +840,19 @@ public class Client : MonoBehaviour
     }
     static bool Has(JToken p, string key) => p["city"].Any(c => (string)c["key"] == key);
     static IEnumerable<int> Ints(JToken a) => (a as JArray ?? new JArray()).Select(x => (int)x);
+
+    // Hình lá bài: icon game-icons.net (CC BY 3.0, Resources/Icons, tạo bởi scripts/fetch-icons.mjs) tô màu;
+    // công trình chưa có icon thì dùng ảnh chụp mẫu nhà 3D
+    static readonly Dictionary<string, Texture> icons = new Dictionary<string, Texture>();
+    static Texture Icon(string key)
+    {
+        if (key == null) return null;
+        if (!icons.TryGetValue(key, out var t)) icons[key] = t = Resources.Load<Texture2D>("Icons/" + key);
+        return t;
+    }
+    static Texture ArtOf(JToken c) => Icon((string)c["key"]) ?? Table.Art(c);
+    static Color? TintOf(JToken c) => Icon((string)c["key"]) ? Color.Lerp(Ui.District((string)c["color"]), Ui.Ink, 0.2f) : (Color?)null;
+    static Color CharTint(JToken c) => c["color"]?.Type == JTokenType.String ? Color.Lerp(Ui.District((string)c["color"]), Ui.Ink, 0.2f) : Ui.Hex("#4a3a2a");
 
     // Tên người chơi là dữ liệu không tin cậy: chặn thẻ rich text (<size>, <color>…)
     static string Esc(string s) => (s ?? "").Replace("<", "‹");

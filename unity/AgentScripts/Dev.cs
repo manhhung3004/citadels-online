@@ -1,4 +1,5 @@
 // Soi giao diện (không thuộc bản build): điều khiển Client trong Play Mode — tạo phòng, gửi sự kiện, mở bảng bên phải.
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -40,6 +41,35 @@ public static class Dev
         ScreenCapture.CaptureScreenshot(path);
         await Task.Delay(1200);
         return System.IO.File.Exists(path) ? "saved" : "missing";
+    }
+
+    // Chơi thay mình trong `seconds` giây (chọn nhân vật đầu tiên, lấy vàng, xây lá đầu tiên xây được, hết lượt)
+    public static async Task<string> AutoMe(int seconds)
+    {
+        var t = typeof(Client);
+        int acts = 0;
+        for (float end = Time.realtimeSinceStartup + seconds; Time.realtimeSinceStartup < end; await Task.Delay(700))
+        {
+            var g = t.GetField("game", F).GetValue(C) as JObject;
+            if (g == null || (string)g["phase"] == "ended") continue;
+            JObject a = null;
+            if (g["draft"]?["options"] is JArray o && o.Count > 0) a = new JObject { ["type"] = "pick", ["rank"] = o[0] };
+            else if (g["turn"] is JObject tr && (int?)tr["pi"] == (int?)g["me"])
+            {
+                if (tr["drawn"] is JArray d && d.Count > 0) a = new JObject { ["type"] = "keepCard", ["cardId"] = d[0]["id"] };
+                else if ((bool?)tr["actionTaken"] != true) a = new JObject { ["type"] = "takeGold" };
+                else
+                {
+                    var costs = g["costs"] as JObject;
+                    var c = (g["hand"] as JArray)?.FirstOrDefault(h => costs?[(string)h["id"]]?["why"]?.Type == JTokenType.Null);
+                    a = c != null && (int?)tr["builds"] == 0 ? new JObject { ["type"] = "build", ["cardId"] = c["id"] } : new JObject { ["type"] = "endTurn" };
+                }
+            }
+            if (a == null) continue;
+            t.GetMethod("Emit", F).Invoke(C, new object[] { "action", a });
+            acts++;
+        }
+        return "acts=" + acts;
     }
 
     public static string Sheet(string s)
