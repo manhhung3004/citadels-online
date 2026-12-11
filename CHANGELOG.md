@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Tối ưu — bản web nhẹ gần một nửa, mở nhanh hơn, đỡ nóng máy
+- Tải về **11,9MB → 7,0MB** (WASM 9,1 → 5,1MB): nén Brotli, cắt code mức High, IL2CPP OptimizeSize, Disk Size + LTO, WebAssembly 2023, bỏ dữ liệu mesh thừa; mô hình Kenney không nhập hoạt hình / rig (`Editor/KenneyImport.cs`).
+- Bỏ bộ giải nén JavaScript: server gửi `Content-Encoding: br` + `Content-Type: application/wasm` → trình duyệt tự giải nén và **biên dịch WASM ngay trong lúc tải**. Node (`server/index.js`): trình duyệt không nhận br (vào bằng `http://IP-LAN`) thì giải nén sẵn ở server. Cloudflare: `/Build/*` đi qua Worker (`run_worker_first`, `encodeBody: 'manual'`).
+- Đồ hoạ: mức chất lượng Ultra → High (vẫn có bóng mềm), tắt vSync (trình duyệt tự canh nhịp), cảnh đứng yên chỉ vẽ 1/3 số khung hình (`OnDemandRendering`) — chạm / kéo / có thay đổi thì vẽ đủ.
+
 ### Thay đổi lớn — client Unity thay UI web cũ
 - Trang chính (`/`) là client **Unity 6 WebGL** (`unity/`, bản build trong `public/`): bàn 3D với nhà ráp từ Kenney Fantasy Town Kit (CC0) — mỗi màu 1 kiểu (dinh thự gỗ, đền mái nhọn, sạp chợ / nhà buôn, tháp canh cờ đỏ, kỳ quan: cối xay gió / cối xay nước / đài phun nước / tháp phù thuỷ), cối xay quay; lá bài có hình minh hoạ chụp từ chính mẫu nhà; bàn gỗ tròn mịn, viền tối, khung viền vàng; không còn màn "Made with Unity".
 - Gỡ UI web cũ: `public/app.js`, `style.css`, `city3d.js`, `voice.js`, `sfx.js`, `net.js`, `icons.js`, công cụ `scripts/preview/`, `fetch-icons.js`, `cf-vendor.js`, thư viện `three`. Server giữ nguyên (`/cards.json`, `/ice.json`, sự kiện chat / thoại vẫn còn cho bản Unity sau này).

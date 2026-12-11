@@ -3,7 +3,8 @@
   "name": "citadels-online",
   "main": "cf/worker.js",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./public" },
+  // /Build/* (bản build Unity nén Brotli) đi qua Worker để gắn Content-Encoding: br — mỗi lần mở game tốn 4 request Worker
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/Build/*"] },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }] },
   // Gói Free chỉ cho Durable Object dùng SQLite
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],

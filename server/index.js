@@ -1,7 +1,9 @@
 // Server Node: Express phục vụ client + WebSocket /ws?room=MÃ&id=… (mỗi phòng 1 Room trong RAM).
 // Cùng giao thức với bản Cloudflare (cf/worker.js); logic phòng nằm ở server/room.js.
+const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const zlib = require('zlib');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const { Room, limiter, iceServers, cleanId, CODE_RE } = require('./room');
@@ -12,10 +14,23 @@ const PORT = process.env.PORT || 3000;
 const cfg = { botDelay: Number(process.env.BOT_DELAY) || 0, turnTime: (Number(process.env.TURN_TIME) || 90) * 1000 };
 
 const app = express();
+// Bản build Unity nén Brotli (public/Build/*.br): gửi kèm Content-Encoding để trình duyệt tự giải nén + biên dịch WASM
+// trong lúc tải. Trình duyệt chỉ nhận br qua HTTPS / localhost — vào bằng http://IP-LAN thì giải nén sẵn ở server.
+const BUILD = path.join(__dirname, '..', 'public', 'Build');
+const BR_TYPES = { '.wasm': 'application/wasm', '.js': 'application/javascript' };
+const unbr = new Map(); // tên file + mtime → nội dung đã giải nén
+app.get('/Build/*.br', (req, res, next) => {
+  const name = path.basename(req.path);
+  const file = path.join(BUILD, name);
+  if (!fs.existsSync(file)) return next();
+  res.type(BR_TYPES[path.extname(name.slice(0, -3))] || 'application/octet-stream');
+  if (/\bbr\b/.test(req.get('Accept-Encoding') || '')) return res.set('Content-Encoding', 'br').sendFile(name, { root: BUILD });
+  const key = name + fs.statSync(file).mtimeMs;
+  if (!unbr.has(key)) unbr.set(key, zlib.brotliDecompressSync(fs.readFileSync(file)));
+  res.send(unbr.get(key));
+});
 app.use(express.static(path.join(__dirname, '..', 'public')));
-// Three.js cho chế độ thành phố 3D (tự phục vụ, không phụ thuộc CDN)
-app.use('/vendor/three', express.static(path.join(__dirname, '..', 'node_modules', 'three')));
-// Dữ liệu công trình cho trang luật chơi ở client
+// Dữ liệu công trình (k8s dùng làm health check)
 app.get('/cards.json', (req, res) => res.json(cardsData()));
 app.get('/ice.json', (req, res) => res.json(iceServers(process.env)));
 const server = http.createServer(app);

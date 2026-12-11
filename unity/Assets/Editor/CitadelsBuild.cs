@@ -1,5 +1,6 @@
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -11,14 +12,22 @@ public static class CitadelsBuild
 {
     static CitadelsBuild() => EditorApplication.delayCall += Apply;
 
-    // Project tạo tay nên đặt thiết lập ở đây: màu tuyến tính, chạy nền (tab không focus vẫn nhận tin),
-    // nén gzip giải ở trình duyệt (server không cần header Content-Encoding)
+    // Project tạo tay nên đặt thiết lập ở đây: màu tuyến tính, chạy nền (tab không focus vẫn nhận tin), bản build Web nhỏ
+    // (theo skill optimize-web / tài liệu "Recommended Player settings to optimize your Web build")
     static void Apply()
     {
         if (PlayerSettings.colorSpace != ColorSpace.Linear) PlayerSettings.colorSpace = ColorSpace.Linear;
         PlayerSettings.runInBackground = true;
-        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
-        PlayerSettings.WebGL.decompressionFallback = true;
+        // Brotli không kèm bộ giải nén JS: server gửi Content-Encoding: br (server/index.js, cf/worker.js) →
+        // trình duyệt tự giải nén và biên dịch WASM ngay trong lúc tải
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
+        PlayerSettings.WebGL.decompressionFallback = false;
+        var web = NamedBuildTarget.WebGL;
+        PlayerSettings.SetManagedStrippingLevel(web, ManagedStrippingLevel.High);
+        PlayerSettings.SetIl2CppCodeGeneration(web, Il2CppCodeGeneration.OptimizeSize);
+        PlayerSettings.stripUnusedMeshComponents = true;
+        PlayerSettings.WebGL.wasm2023 = true; // ngoại lệ WASM gốc, rẻ hơn; Explicitly Thrown giữ nguyên vì code có try/catch
+        UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSizeLTO; // lưu ở Library/ (theo máy)
         PlayerSettings.WebGL.template = "PROJECT:Citadels"; // Assets/WebGLTemplates/Citadels: canvas phủ cả màn, nền tối
         PlayerSettings.productName = "Citadels";
         PlayerSettings.SplashScreen.show = false; // Unity 6 cho tắt màn "Made with Unity" ở bản Personal
@@ -26,6 +35,7 @@ public static class CitadelsBuild
         // (vật liệu mặc định của CreatePrimitive bị cắt khi build WebGL → hiện màu hồng)
         const string mat = "Assets/Resources/Base.mat";
         if (!File.Exists(mat)) AssetDatabase.CreateAsset(new Material(Shader.Find("Standard")), mat);
+        AssetDatabase.SaveAssets(); // không lưu thì thiết lập chỉ nằm trong bộ nhớ Editor, không vào ProjectSettings.asset
     }
 
     [MenuItem("Citadels/Build WebGL → public")]

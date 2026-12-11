@@ -6,9 +6,21 @@ import { DurableObject } from 'cloudflare:workers';
 import { Room, limiter, iceServers, cleanId, CODE_RE } from '../server/room.js';
 import { cardsData } from '../server/cards.js';
 
+const BR_TYPES = { '.wasm': 'application/wasm', '.js': 'application/javascript' };
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // Bản build Unity nén Brotli (wrangler.jsonc: run_worker_first cho /Build/*): trả nguyên byte đã nén kèm
+    // Content-Encoding — encodeBody 'manual' để Cloudflare không nén lại; trình duyệt tự giải nén + biên dịch WASM khi tải
+    if (url.pathname.startsWith('/Build/')) {
+      const res = await env.ASSETS.fetch(req);
+      if (!res.ok || !url.pathname.endsWith('.br')) return res;
+      const headers = new Headers(res.headers);
+      headers.set('Content-Encoding', 'br');
+      headers.set('Content-Type', BR_TYPES[url.pathname.slice(0, -3).match(/\.\w+$/)?.[0]] || 'application/octet-stream');
+      return new Response(res.body, { status: res.status, headers, encodeBody: 'manual' });
+    }
     if (url.pathname === '/cards.json') return Response.json(cardsData());
     if (url.pathname === '/ice.json') return Response.json(iceServers(env));
     if (url.pathname === '/ws') {

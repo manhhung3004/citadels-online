@@ -11,7 +11,7 @@ public class Table : MonoBehaviour
     const float R = 3.9f; // bán kính vòng khu đất
     public Camera Cam { get; private set; }
     public readonly List<Vector3> Anchors = new List<Vector3>(); // chỗ đặt nhãn tên từng người (toạ độ thế giới)
-    float yaw, dist = 12.5f, lastX;
+    float yaw, dist = 12.5f, lastX, busyUntil;
     bool dragging, idle = true;
     readonly List<Transform> plots = new List<Transform>();
     readonly List<string> sigs = new List<string>();
@@ -25,6 +25,13 @@ public class Table : MonoBehaviour
 
     void Awake()
     {
+        // Web: mặc định Unity chọn mức Ultra (bóng 4 tầng, độ phân giải rất cao) — High vẫn có bóng mềm, nhẹ hơn nhiều.
+        // vSync để trình duyệt tự canh nhịp (requestAnimationFrame); bóng chỉ cần phủ quanh bàn
+        int high = System.Array.IndexOf(QualitySettings.names, "High");
+        if (high >= 0) QualitySettings.SetQualityLevel(high, true);
+        QualitySettings.vSyncCount = 0;
+        QualitySettings.shadowDistance = 30;
+
         Cam = new GameObject("Camera").AddComponent<Camera>();
         Cam.clearFlags = CameraClearFlags.SolidColor;
         Cam.backgroundColor = Ui.Bg;
@@ -62,6 +69,7 @@ public class Table : MonoBehaviour
     public void Sync(JObject g)
     {
         if (idle && g != null) yaw = 0; // vào ván: quay về nhìn từ chỗ mình ngồi
+        busyUntil = Time.unscaledTime + 1.5f;
         idle = g == null;
         var players = g?["players"] as JArray;
         int n = players?.Count ?? 0, me = Mathf.Max(0, (int?)g?["me"] ?? 0), actor = (int?)g?["actor"] ?? -1;
@@ -112,6 +120,9 @@ public class Table : MonoBehaviour
         Cam.transform.LookAt(rot * new Vector3(0, 0, -2.6f)); // nhìn lệch về phía mình để khu đất của mình không bị hàng bài che
         spinners.RemoveAll(t => !t);
         foreach (var t in spinners) t.Rotate(Time.deltaTime * 40, 0, 0, Space.Self);
+        // Đỡ nóng máy: đang chạm / kéo / vừa đổi trạng thái thì vẽ đủ khung hình; đứng yên thì vẽ 1/3 (phòng chờ bàn tự xoay: 1/2)
+        if (Input.GetMouseButton(0) || Input.mouseScrollDelta.y != 0) busyUntil = Time.unscaledTime + 1f;
+        UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = Time.unscaledTime < busyUntil ? 1 : idle ? 2 : 3;
     }
 
     void BuildPlot(Transform plot, JToken p, float width, bool active)

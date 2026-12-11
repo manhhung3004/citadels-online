@@ -1,0 +1,26 @@
+// Đọc các thiết lập build Web mà skill optimize-web kiểm tra (không thuộc bản build).
+var target = UnityEditor.Build.NamedBuildTarget.WebGL;
+var w = new System.Collections.Generic.List<string>();
+w.Add($"activeBuildTarget={UnityEditor.EditorUserBuildSettings.activeBuildTarget}");
+w.Add($"compressionFormat={UnityEditor.PlayerSettings.WebGL.compressionFormat}");
+w.Add($"decompressionFallback={UnityEditor.PlayerSettings.WebGL.decompressionFallback}");
+w.Add($"stripEngineCode={UnityEditor.PlayerSettings.stripEngineCode}");
+w.Add($"managedStrippingLevel={UnityEditor.PlayerSettings.GetManagedStrippingLevel(target)}");
+w.Add($"il2cppCodeGeneration={UnityEditor.PlayerSettings.GetIl2CppCodeGeneration(target)}");
+w.Add($"apiCompatibilityLevel={UnityEditor.PlayerSettings.GetApiCompatibilityLevel(target)}");
+w.Add($"exceptionSupport={UnityEditor.PlayerSettings.WebGL.exceptionSupport}");
+w.Add($"debugSymbolMode={UnityEditor.PlayerSettings.WebGL.debugSymbolMode}");
+w.Add($"dataCaching={UnityEditor.PlayerSettings.WebGL.dataCaching}");
+w.Add($"wasm2023={UnityEditor.PlayerSettings.WebGL.wasm2023}");
+w.Add($"initialMemorySize={UnityEditor.PlayerSettings.WebGL.initialMemorySize}");
+w.Add($"maximumMemorySize={UnityEditor.PlayerSettings.WebGL.maximumMemorySize}");
+w.Add($"memoryGrowthMode={UnityEditor.PlayerSettings.WebGL.memoryGrowthMode}");
+w.Add($"stripUnusedMeshComponents={UnityEditor.PlayerSettings.stripUnusedMeshComponents}");
+w.Add($"targetFrameRate={UnityEngine.Application.targetFrameRate}");
+w.Add($"vSyncCount={UnityEngine.QualitySettings.vSyncCount}");
+w.Add($"quality={UnityEngine.QualitySettings.names[UnityEngine.QualitySettings.GetQualityLevel()]}");
+var imp = (UnityEditor.ModelImporter)UnityEditor.AssetImporter.GetAtPath("Assets/Resources/Kenney/wall.fbx");
+w.Add($"kenney.animationType={imp.animationType} importAnimation={imp.importAnimation} isReadable={imp.isReadable}");
+var go = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Resources/Kenney/wall.fbx");
+w.Add($"kenney.components={string.Join(",", System.Linq.Enumerable.Select(go.GetComponentsInChildren<UnityEngine.Component>(), c => c.GetType().Name))}");
+return string.Join("\n", w);
