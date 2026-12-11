@@ -18,7 +18,10 @@ public class Client : MonoBehaviour
 
     const string CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     static readonly Regex CODE_RE = new Regex("^[A-HJ-NP-Z2-9]{4}$");
-    static readonly string[] SKILLS = { "assassin", "thief", "witch", "emperor" }; // kỹ năng 1 mục tiêu có ở bản thử
+    // Nhân vật có kỹ năng phải bấm (còn lại là kỹ năng tự động: thu thuế, vương miện, rút thêm bài…)
+    static readonly HashSet<string> ACTIVE = new HashSet<string> { "assassin", "witch", "magistrate", "thief", "spy", "blackmailer", "magician",
+        "wizard", "seer", "emperor", "abbot", "navigator", "scholar", "warlord", "marshal", "diplomat", "artist" };
+    static readonly string[] COLORS = { "yellow", "blue", "green", "red", "purple" };
     static bool En;
     static string T(string vi, string en) => En ? en : vi;
 
@@ -32,7 +35,10 @@ public class Client : MonoBehaviour
     string server, nick, room, pendingEv, toastText = ""; // room: mã phòng đang ở (null = trang chủ)
     JObject roomInfo, game;
     float deadline = -1, nextPing, retryAt = -1, toastUntil;
-    bool online, opened, skillOpen;
+    bool online, opened, wizBuild;
+    string skill, skillTurn; // cửa sổ kỹ năng đang mở (key nhân vật, "redraw", "lab"); đổi lượt thì đóng
+    readonly List<int> picks = new List<int>(); // lựa chọn ở các bước trước của cửa sổ kỹ năng
+    RectTransform popBar; // hàng nút dưới đáy cửa sổ Popup(…, bar: true)
 
     float W => ((RectTransform)canvas.transform).rect.width;
 
@@ -139,7 +145,16 @@ public class Client : MonoBehaviour
         }
         var left = (int?)roomInfo?["deadlineIn"];
         deadline = left.HasValue ? Time.unscaledTime + left.Value / 1000f : -1;
-        skillOpen = false;
+        // Sang lượt khác → đóng cửa sổ kỹ năng (tin khác trong lượt, như chat, không làm mất lựa chọn đang dở)
+        var tt = game?["turn"] as JObject;
+        string turnId = tt == null ? null : $"{game["round"]}|{tt["rank"]}|{tt["pi"]}";
+        if (turnId != skillTurn)
+        {
+            skillTurn = turnId;
+            skill = null;
+            picks.Clear();
+            wizBuild = false;
+        }
         table.Sync(game);
         Render();
     }
@@ -295,46 +310,216 @@ public class Client : MonoBehaviour
             }
             return;
         }
+        // Bước bắt buộc sau kỹ năng: Thầy phép lấy 1 lá vừa xem, Nhà tiên tri trả bài cho từng người
+        if ((t["peek"] as JObject)?["cards"] is JArray peek) { WizardTake((int)t["peek"]["target"], peek); return; }
+        if (t["seerGive"] is JArray give && give.Count > 0) { SeerGive((int)give[0]); return; }
         string key = (string)t["key"];
         bool acted = (bool?)t["actionTaken"] == true;
+        var me = game["players"][(int)game["me"]];
         var bar = Ui.Bar(root).At(0.5f, 0, 0, 186, 0, 64);
-        Ui.Label(bar, acted ? T("Chạm lá bài để xây", "Tap a card to build") : T("Nhận tài nguyên:", "Gather resources:"), 15, Ui.Muted).Size(170, 48);
+        Ui.Label(bar, acted ? T("Chạm lá bài để xây", "Tap a card to build") : T("Nhận tài nguyên:", "Gather resources:"), 15, Ui.Muted).Size(150, 48);
         if (!acted)
         {
-            Ui.Btn(bar, T("+2 vàng", "+2 gold"), () => Act("takeGold")).Size(120, 48);
-            Ui.Btn(bar, T("Rút bài", "Draw cards"), () => Act("drawCards"), Ui.Cream).Size(130, 48);
+            Ui.Btn(bar, T("+2 vàng", "+2 gold"), () => Act("takeGold")).Size(110, 48);
+            Ui.Btn(bar, T("Rút bài", "Draw cards"), () => Act("drawCards"), Ui.Cream).Size(120, 48);
         }
         if ((bool?)t["threat"] == true)
         {
-            Ui.Btn(bar, T("Trả nửa vàng", "Pay half"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = true })).Size(150, 48);
-            Ui.Btn(bar, T("Từ chối", "Refuse"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = false }), Ui.Cream).Size(110, 48);
+            Ui.Btn(bar, T("Trả nửa vàng", "Pay half"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = true })).Size(140, 48);
+            Ui.Btn(bar, T("Từ chối", "Refuse"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = false }), Ui.Cream).Size(100, 48);
         }
         var ch = game["cast"]?[t["rank"]?.ToString() ?? ""] as JObject;
         if (ch?["color"]?.Type == JTokenType.String && (bool?)t["incomeTaken"] != true)
-            Ui.Btn(bar, T("Thu thuế", "Taxes"), () => Act("income"), Ui.District((string)ch["color"]), Color.white).Size(120, 48);
-        if (SKILLS.Contains(key) && (bool?)t["abilityUsed"] != true)
-            Ui.Btn(bar, T("Kỹ năng", "Ability"), () => { skillOpen = true; Render(); }, Ui.Danger, Color.white).Size(120, 48);
-        Ui.Btn(bar, T("Kết thúc lượt", "End turn"), () => Act("endTurn"), Ui.FieldBg, Ui.Cream).Size(150, 48).interactable = acted;
-        if (skillOpen) Skill(key);
+        {
+            var col = Ui.District((string)ch["color"]);
+            if ((string)ch["income"] == "choose") // Tu viện trưởng: thu bằng vàng hoặc bằng bài (server tự giới hạn số lượng)
+            {
+                Ui.Btn(bar, T("Thuế: vàng", "Taxes: gold"), () => Emit("action", new JObject { ["type"] = "income", ["gold"] = 99 }), col, Color.white).Size(120, 48);
+                Ui.Btn(bar, T("Thuế: bài", "Taxes: cards"), () => Emit("action", new JObject { ["type"] = "income", ["gold"] = 0 }), col, Color.white).Size(120, 48);
+            }
+            else Ui.Btn(bar, T("Thu thuế", "Taxes"), () => Act("income"), col, Color.white).Size(110, 48);
+        }
+        if (ACTIVE.Contains(key) && (bool?)t["abilityUsed"] != true) // Nhà tiên tri, Học giả không cần chọn gì: bấm là dùng
+            Ui.Btn(bar, T("Kỹ năng", "Ability"), () => { if (key == "seer" || key == "scholar") Act("ability"); else OpenSkill(key); }, Ui.Danger, Color.white).Size(110, 48);
+        if (Has(me, "laboratory") && (bool?)t["labUsed"] != true)
+            Ui.Btn(bar, T("Phòng thí nghiệm", "Laboratory"), () => OpenSkill("lab"), Ui.District("purple"), Color.white, 14).Size(140, 48);
+        if (Has(me, "smithy") && (bool?)t["smithyUsed"] != true)
+            Ui.Btn(bar, T("Lò rèn", "Smithy"), () => Act("smithy"), Ui.District("purple"), Color.white).Size(100, 48);
+        Ui.Btn(bar, T("Kết thúc lượt", "End turn"), () => Act("endTurn"), Ui.FieldBg, Ui.Cream).Size(140, 48).interactable = acted;
+        if (skill != null) SkillPopup();
     }
 
-    // Kỹ năng nhắm 1 nhân vật (Sát thủ, Kẻ trộm, Phù thủy) hoặc 1 người (Hoàng đế trao vương miện)
-    void Skill(string key)
+    void OpenSkill(string s) { skill = s; picks.Clear(); Render(); }
+    void CloseSkill() { skill = null; picks.Clear(); Render(); }
+
+    // Gửi kỹ năng (hoặc hành động phụ như laboratory) rồi đóng cửa sổ
+    void UseSkill(JObject a, string type = "ability")
+    {
+        a["type"] = type;
+        skill = null;
+        picks.Clear();
+        Emit("action", a);
+        Render();
+    }
+
+    // Cửa sổ kỹ năng theo nhân vật; kỹ năng nhiều bước dùng picks để nhớ bước trước
+    void SkillPopup()
     {
         var tg = game["targets"] as JObject;
-        var opts = new List<(string label, int val)>();
-        if (key == "emperor") foreach (var pi in tg?["emperor"] ?? new JArray()) opts.Add((Esc((string)game["players"][(int)pi]["name"]), (int)pi));
-        else foreach (var r in tg?["ranks"] ?? new JArray()) opts.Add((CharName((int)r), (int)r));
-        string title = key switch
+        var players = (JArray)game["players"];
+        int me = (int)game["me"];
+        var others = Enumerable.Range(0, players.Count).Where(i => i != me).ToList();
+        var opts = new List<(string label, Action go, bool on)>();
+        string title;
+        switch (skill)
         {
-            "assassin" => T("Ám sát nhân vật nào?", "Murder which character?"),
-            "thief" => T("Trộm nhân vật nào?", "Rob which character?"),
-            "witch" => T("Yểm bùa nhân vật nào?", "Bewitch which character?"),
-            _ => T("Trao vương miện cho ai?", "Give the crown to whom?"),
-        };
-        var g = Popup(title, opts.Count + 1, 160, 52);
-        foreach (var (label, val) in opts) Ui.Btn(g, label, () => Act("ability", "target", val), Ui.Danger, Color.white, 15);
-        Ui.Btn(g, T("Đóng", "Close"), () => { skillOpen = false; Render(); }, Ui.FieldBg, Ui.Cream, 15);
+            case "magistrate":
+            case "blackmailer":
+                int need = skill == "magistrate" ? 3 : 2;
+                if (picks.Count < need) // bước 1: chọn đủ số nhân vật (bấm lại để bỏ)
+                {
+                    title = skill == "magistrate" ? T("Đặt lệnh bắt lên 3 nhân vật", "Place warrants on 3 characters") : T("Gửi thư đe dọa tới 2 nhân vật", "Threaten 2 characters");
+                    foreach (int r in Ints(tg?["ranks"])) opts.Add((CharName(r), () => { if (!picks.Remove(r)) picks.Add(r); Render(); }, picks.Contains(r)));
+                }
+                else // bước 2: lá nào là thật
+                {
+                    title = skill == "magistrate" ? T("Lệnh nào có chữ ký?", "Which warrant is signed?") : T("Thư nào là thật?", "Which threat is real?");
+                    foreach (int r in picks) opts.Add((CharName(r), () => UseSkill(new JObject { ["targets"] = new JArray(picks), [skill == "magistrate" ? "signed" : "flower"] = r }), false));
+                }
+                break;
+            case "spy":
+                if (picks.Count == 0)
+                {
+                    title = T("Do thám ai?", "Spy on whom?");
+                    foreach (int pi in others) opts.Add((PName(pi), () => { picks.Add(pi); Render(); }, false));
+                }
+                else
+                {
+                    title = T("Đoán màu nào? Mỗi lá đúng màu: lấy 1 vàng + rút 1 lá", "Name a color: each match takes 1 gold + draws 1 card");
+                    foreach (var c in COLORS) opts.Add((ColorName(c), () => UseSkill(new JObject { ["target"] = picks[0], ["color"] = c }), false));
+                }
+                break;
+            case "magician":
+                title = T("Đổi toàn bộ bài với ai — hoặc đổi lá với chồng bài", "Swap hands with whom — or redraw cards");
+                foreach (int pi in others) opts.Add(($"{PName(pi)} · {players[pi]["handCount"]} {T("lá", "cards")}", () => UseSkill(new JObject { ["mode"] = "swap", ["target"] = pi }), false));
+                opts.Add((T("Đổi lá với chồng bài", "Redraw cards"), () => OpenSkill("redraw"), true));
+                break;
+            case "redraw":
+                HandPick(T("Chọn các lá muốn đổi", "Choose cards to redraw"), true, () => UseSkill(new JObject { ["mode"] = "redraw", ["cardIds"] = new JArray(picks) }));
+                return;
+            case "lab":
+                HandPick(T("Bỏ 1 lá để nhận 2 vàng", "Discard 1 card for 2 gold"), false, null);
+                return;
+            case "wizard":
+                title = T("Xem bài của ai? (lấy 1 lá)", "Look at whose hand? (take 1 card)");
+                foreach (int pi in others.Where(i => (int?)players[i]["handCount"] > 0)) opts.Add(($"{PName(pi)} · {players[pi]["handCount"]} {T("lá", "cards")}", () => UseSkill(new JObject { ["target"] = pi }), false));
+                break;
+            case "emperor":
+            case "abbot":
+                title = skill == "emperor" ? T("Trao vương miện cho ai?", "Give the crown to whom?") : T("Ai đưa bạn 1 vàng?", "Who gives you 1 gold?");
+                foreach (int pi in Ints(tg?[skill])) opts.Add((PName(pi), () => UseSkill(new JObject { ["target"] = pi }), false));
+                break;
+            case "navigator":
+                title = T("Nhận thêm (không được xây trong lượt này)", "Gain (you cannot build this turn)");
+                opts.Add((T("+4 vàng", "+4 gold"), () => UseSkill(new JObject { ["mode"] = "gold" }), true));
+                opts.Add((T("+4 lá bài", "+4 cards"), () => UseSkill(new JObject { ["mode"] = "cards" }), false));
+                break;
+            case "warlord":
+            case "marshal":
+                title = skill == "warlord" ? T("Phá công trình nào?", "Destroy which district?") : T("Lấy công trình nào? (trả tiền cho chủ)", "Seize which district? (pay its owner)");
+                foreach (var e in game[skill == "warlord" ? "destroyable" : "seizable"] as JArray ?? new JArray())
+                {
+                    int ti = (int)e["target"], cid = (int)e["cardId"];
+                    opts.Add(($"{PName(ti)}: {CityName(ti, cid)} · {e["cost"]} {T("vàng", "gold")}", () => UseSkill(new JObject { ["target"] = ti, ["cardId"] = cid }), false));
+                }
+                break;
+            case "diplomat":
+                var sw = game["swappable"] as JArray ?? new JArray();
+                if (picks.Count == 0)
+                {
+                    title = T("Đổi lấy công trình nào?", "Take which district?");
+                    for (int i = 0; i < sw.Count; i++)
+                    {
+                        int k = i;
+                        opts.Add(($"{PName((int)sw[i]["target"])}: {CityName((int)sw[i]["target"], (int)sw[i]["cardId"])} · {T("từ", "from")} {sw[i]["cost"]} {T("vàng", "gold")}", () => { picks.Add(k); Render(); }, false));
+                    }
+                }
+                else
+                {
+                    var e = sw[picks[0]];
+                    title = T("Đưa công trình nào của bạn?", "Give which of your districts?");
+                    foreach (var m in e["mine"]) opts.Add(($"{CityName(me, (int)m["cardId"])} · {m["cost"]} {T("vàng", "gold")}",
+                        () => UseSkill(new JObject { ["target"] = e["target"], ["cardId"] = e["cardId"], ["myCardId"] = m["cardId"] }), false));
+                }
+                break;
+            case "artist":
+                title = T("Trang trí công trình nào? (1 vàng, +1 điểm)", "Beautify which district? (1 gold, +1 point)");
+                foreach (var c in players[me]["city"].Where(c => c["beauty"] == null || c["beauty"].Type == JTokenType.Null))
+                {
+                    int cid = (int)c["id"];
+                    opts.Add((Name(c), () => UseSkill(new JObject { ["cardId"] = cid }), false));
+                }
+                break;
+            default: // Sát thủ, Kẻ trộm, Phù thuỷ: chọn 1 nhân vật
+                title = skill switch
+                {
+                    "assassin" => T("Ám sát nhân vật nào?", "Murder which character?"),
+                    "thief" => T("Trộm nhân vật nào?", "Rob which character?"),
+                    _ => T("Yểm bùa nhân vật nào?", "Bewitch which character?"),
+                };
+                foreach (int r in Ints(tg?["ranks"])) opts.Add((CharName(r), () => UseSkill(new JObject { ["target"] = r }), false));
+                break;
+        }
+        Choices(title, opts);
+    }
+
+    // Cửa sổ chọn 1 mục (mục đã chọn / gợi ý tô vàng); luôn có nút Đóng
+    void Choices(string title, List<(string label, Action go, bool on)> opts)
+    {
+        var g = Popup(title, opts.Count + 1, 210, 52);
+        foreach (var (label, go, on) in opts) Ui.Btn(g, label, go, on ? Ui.Gold : Ui.Wood, on ? Ui.Ink : Ui.Cream, 15);
+        Ui.Btn(g, T("Đóng", "Close"), CloseSkill, Ui.FieldBg, Ui.Cream, 15);
+    }
+
+    // Chọn lá trên tay: nhiều lá + nút xác nhận (Pháp sư đổi lá) hoặc 1 lá (Phòng thí nghiệm)
+    void HandPick(string title, bool multi, Action confirm)
+    {
+        var hand = (JArray)game["hand"];
+        var g = Popup(title, hand.Count, 112, 160, true);
+        foreach (var c in hand)
+        {
+            int cid = (int)c["id"];
+            var card = Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c),
+                multi ? () => { if (!picks.Remove(cid)) picks.Add(cid); Render(); } : (Action)(() => UseSkill(new JObject { ["cardId"] = cid }, "laboratory")), Table.Art(c));
+            if (picks.Contains(cid)) Ui.Selected(card);
+        }
+        if (multi) Ui.Btn(popBar, T($"Đổi {picks.Count} lá", $"Redraw {picks.Count}"), confirm).Size(150, 44).interactable = picks.Count > 0;
+        Ui.Btn(popBar, T("Đóng", "Close"), CloseSkill, Ui.FieldBg, Ui.Cream).Size(110, 44);
+    }
+
+    // Thầy phép: lấy 1 lá vừa xem — giữ trên tay hoặc xây ngay
+    void WizardTake(int from, JArray cards)
+    {
+        var g = Popup(T($"Lấy 1 lá của {PName(from)}", $"Take 1 card from {PName(from)}"), cards.Count, 112, 160, true);
+        foreach (var c in cards)
+        {
+            int cid = (int)c["id"];
+            Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Emit("action", new JObject { ["type"] = "wizardTake", ["cardId"] = cid, ["build"] = wizBuild }), Table.Art(c));
+        }
+        Ui.Btn(popBar, T("Giữ trên tay", "Keep in hand"), () => { wizBuild = false; Render(); }, wizBuild ? Ui.FieldBg : Ui.Gold, wizBuild ? Ui.Cream : Ui.Ink).Size(150, 44);
+        Ui.Btn(popBar, T("Xây ngay", "Build now"), () => { wizBuild = true; Render(); }, wizBuild ? Ui.Gold : Ui.FieldBg, wizBuild ? Ui.Ink : Ui.Cream).Size(130, 44);
+    }
+
+    // Nhà tiên tri: trả 1 lá cho từng người đã bị lấy bài
+    void SeerGive(int to)
+    {
+        var hand = (JArray)game["hand"];
+        var g = Popup(T($"Trả 1 lá cho {PName(to)}", $"Give 1 card to {PName(to)}"), hand.Count, 112, 160);
+        foreach (var c in hand)
+        {
+            int cid = (int)c["id"];
+            Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("give", "cardId", cid), Table.Art(c));
+        }
     }
 
     void Picker(JArray opts)
@@ -361,15 +546,24 @@ public class Client : MonoBehaviour
         if ((string)roomInfo["hostId"] == id) Ui.Btn(col, T("Về phòng chờ", "Back to lobby"), () => Emit("backToLobby")).Size(200, 46);
     }
 
-    // Cửa sổ giữa màn: tiêu đề + lưới n ô (tự xuống hàng theo bề ngang màn)
-    RectTransform Popup(string title, int n, float cw, float ch)
+    // Cửa sổ giữa màn: tiêu đề + lưới n ô (tự xuống hàng theo bề ngang màn); bar: thêm hàng nút dưới đáy (popBar)
+    RectTransform Popup(string title, int n, float cw, float ch, bool bar = false)
     {
         int cols = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(W - 24, 1000) - 20) / (cw + 12)), 1, Mathf.Max(n, 1));
         int rows = Mathf.CeilToInt(n / (float)cols);
-        float w = cols * (cw + 12) + 20;
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 60, Mathf.Max(w, 320), rows * (ch + 12) + 66);
-        Ui.Label(p, title, 21, Ui.GoldHi, true).rectTransform.At(0.5f, 1, 0, -12, Mathf.Max(w, 320) - 20, 36);
-        return Ui.Grid(p, cw, ch, cols).Fill(16, 16, 16, 58);
+        float w = Mathf.Max(cols * (cw + 12) + 20, 340), extra = bar ? 60 : 0;
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 60, w, rows * (ch + 12) + 66 + extra);
+        Ui.Label(p, title, 21, Ui.GoldHi, true).rectTransform.At(0.5f, 1, 0, -12, w - 20, 36);
+        if (bar)
+        {
+            popBar = Ui.Row(p, 10);
+            popBar.anchorMin = Vector2.zero;
+            popBar.anchorMax = new Vector2(1, 0);
+            popBar.pivot = new Vector2(0.5f, 0);
+            popBar.sizeDelta = new Vector2(-32, 44);
+            popBar.anchoredPosition = new Vector2(0, 14);
+        }
+        return Ui.Grid(p, cw, ch, cols).Fill(16, 16 + extra, 16, 58);
     }
 
     void TopBar()
@@ -419,11 +613,20 @@ public class Client : MonoBehaviour
     string Stats(JToken p) => $"<color=#ffd987>{p["gold"]}</color> {T("vàng", "gold")} · {p["handCount"]} {T("bài", "cards")} · {p["citySize"]}/{game["target"]} {T("công trình", "districts")}";
     string Crown(JToken p) => (bool?)p["hasCrown"] == true ? $"<color=#ffd987>[{T("Vương miện", "Crown")}]</color> " : "";
     string Name(JToken c) => (string)c[En ? "nameEn" : "name"];
-    string Desc(JToken c) => (string)c[En ? "descEn" : "desc"] ?? ((string)c["color"] switch
+    string Desc(JToken c) => (string)c[En ? "descEn" : "desc"] ?? ColorName((string)c["color"]);
+    string ColorName(string color) => color switch
     {
         "yellow" => T("Quý tộc", "Noble"), "blue" => T("Tôn giáo", "Religious"), "green" => T("Thương mại", "Trade"),
         "red" => T("Quân sự", "Military"), _ => T("Đặc biệt", "Unique"),
-    });
+    };
+    string PName(int pi) => Esc((string)game["players"][pi]["name"]);
+    string CityName(int pi, int cardId)
+    {
+        var c = game["players"][pi]["city"].FirstOrDefault(x => (int)x["id"] == cardId);
+        return c == null ? "?" : Name(c);
+    }
+    static bool Has(JToken p, string key) => p["city"].Any(c => (string)c["key"] == key);
+    static IEnumerable<int> Ints(JToken a) => (a as JArray ?? new JArray()).Select(x => (int)x);
 
     // Tên người chơi là dữ liệu không tin cậy: chặn thẻ rich text (<size>, <color>…)
     static string Esc(string s) => (s ?? "").Replace("<", "‹");

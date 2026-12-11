@@ -9,7 +9,7 @@ public static class Ui
 {
     public static readonly Color Bg = Hex("#0b0f1a"), Cream = Hex("#f3e8d2"), Muted = Hex("#a89c86"),
         Gold = Hex("#e8b54f"), GoldHi = Hex("#ffd987"), Ink = Hex("#2b1f12"), Parch = Hex("#efe2c4"),
-        Danger = Hex("#c4402f"), Panel = new Color(0.09f, 0.07f, 0.06f, 0.92f), FieldBg = new Color(1, 1, 1, 0.1f);
+        Danger = Hex("#c4402f"), Wood = Hex("#6b4a2b"), Panel = new Color(0.09f, 0.07f, 0.06f, 0.92f), FieldBg = new Color(1, 1, 1, 0.1f);
 
     public static Font Font, Bold;
     static Sprite round, circle;
@@ -245,6 +245,15 @@ public static class Ui
         coin.gameObject.AddComponent<Shadow>();
         Label(coin, num.ToString(), 17, Ink, true);
         return r;
+    }
+
+    // Đánh dấu lá đang được chọn: viền vàng dày + nhô lên
+    public static void Selected(RectTransform card)
+    {
+        var o = card.gameObject.AddComponent<Outline>();
+        o.effectColor = GoldHi;
+        o.effectDistance = new Vector2(4, -4);
+        card.localScale = Vector3.one * 1.06f;
     }
 
     // Ảnh bo góc trắng (tô màu bằng Image.color), sinh lúc chạy — không cần file ảnh
