@@ -1,0 +1,13 @@
+# Unity tự sinh lại khi mở project
+Library/
+Temp/
+Obj/
+obj/
+Logs/
+UserSettings/
+Build/
+Builds/
+*.csproj
+*.sln
+.vs/
+.vscode/

@@ -6,5 +6,9 @@ node_modules/
 scripts/preview/states.js
 # Bản Cloudflare: three.js chép lúc build, dữ liệu wrangler dev, biến bí mật khi chạy local
 public/vendor/
+# Bản build WebGL của bản thử Unity (menu Citadels → Build WebGL)
+public/unity/
 .wrangler/
 .dev.vars
+# Mockup của skill brainstorming
+.superpowers/

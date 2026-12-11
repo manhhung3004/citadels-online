@@ -1,0 +1,229 @@
+using System;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+// Dựng giao diện uGUI bằng code (không prefab / scene): khung bo góc, chữ, nút, ô nhập, lá bài.
+// Màu lấy theo token ở public/style.css để 2 bản cùng tông.
+public static class Ui
+{
+    public static readonly Color Bg = Hex("#0b0f1a"), Cream = Hex("#f3e8d2"), Muted = Hex("#a89c86"),
+        Gold = Hex("#e8b54f"), GoldHi = Hex("#ffd987"), Ink = Hex("#2b1f12"), Parch = Hex("#efe2c4"),
+        Danger = Hex("#c4402f"), Panel = new Color(0.09f, 0.07f, 0.06f, 0.92f), FieldBg = new Color(1, 1, 1, 0.1f);
+
+    public static Font Font, Bold;
+    static Sprite round, circle;
+
+    public static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
+
+    public static Color District(string color) => color switch
+    {
+        "yellow" => Hex("#d9a520"), "blue" => Hex("#3c78d0"), "green" => Hex("#36985a"),
+        "red" => Hex("#c4402f"), "purple" => Hex("#8a52cf"), _ => Hex("#6b6258"),
+    };
+
+    public static void Init()
+    {
+        Font = Resources.Load<Font>("Fonts/BeVietnamPro-Medium");
+        Bold = Resources.Load<Font>("Fonts/BeVietnamPro-Bold");
+        if (!Font) Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (!Bold) Bold = Font;
+        round = RoundSprite(32, 12);
+        circle = RoundSprite(64, 32);
+    }
+
+    public static Canvas MakeCanvas()
+    {
+        var go = new GameObject("UI", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        var c = go.GetComponent<Canvas>();
+        c.renderMode = RenderMode.ScreenSpaceOverlay;
+        var s = go.GetComponent<CanvasScaler>();
+        s.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        s.referenceResolution = new Vector2(1280, 720);
+        s.matchWidthOrHeight = 0.5f;
+        if (!UnityEngine.Object.FindAnyObjectByType<EventSystem>()) new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
+        return c;
+    }
+
+    public static RectTransform Rect(Transform parent, string name = "node")
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        return (RectTransform)go.transform;
+    }
+
+    public static RectTransform Box(Transform parent, Color c)
+    {
+        var r = Rect(parent, "box");
+        var img = r.gameObject.AddComponent<Image>();
+        img.sprite = round;
+        img.type = Image.Type.Sliced;
+        img.color = c;
+        return r;
+    }
+
+    // Neo + tâm xoay cùng 1 điểm (0..1), pos tính từ điểm neo
+    public static RectTransform At(this RectTransform r, float ax, float ay, float x, float y, float w, float h)
+    {
+        r.anchorMin = r.anchorMax = r.pivot = new Vector2(ax, ay);
+        r.anchoredPosition = new Vector2(x, y);
+        r.sizeDelta = new Vector2(w, h);
+        return r;
+    }
+
+    // Phủ kín cha, chừa lề trái / dưới / phải / trên
+    public static RectTransform Fill(this RectTransform r, float l = 0, float b = 0, float rt = 0, float t = 0)
+    {
+        r.anchorMin = Vector2.zero;
+        r.anchorMax = Vector2.one;
+        r.offsetMin = new Vector2(l, b);
+        r.offsetMax = new Vector2(-rt, -t);
+        return r;
+    }
+
+    // Kích thước mong muốn khi nằm trong layout group (gọi 1 lần mỗi phần tử)
+    public static T Size<T>(this T c, float w, float h) where T : Component
+    {
+        var le = c.gameObject.AddComponent<LayoutElement>();
+        le.preferredWidth = w;
+        le.preferredHeight = h;
+        return c;
+    }
+
+    public static Text Label(Transform parent, string s, int size, Color c, bool bold = false, TextAnchor a = TextAnchor.MiddleCenter)
+    {
+        var t = Rect(parent, "text").gameObject.AddComponent<Text>();
+        t.font = bold ? Bold : Font;
+        t.fontSize = size;
+        t.color = c;
+        t.alignment = a;
+        t.text = s;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        t.raycastTarget = false;
+        t.rectTransform.Fill();
+        return t;
+    }
+
+    public static Button Btn(Transform parent, string s, Action click, Color? bg = null, Color? fg = null, int size = 17)
+    {
+        var r = Box(parent, bg ?? Gold);
+        r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -3);
+        var b = r.gameObject.AddComponent<Button>();
+        b.targetGraphic = r.GetComponent<Image>();
+        b.onClick.AddListener(() => click());
+        Label(r, s, size, fg ?? Ink, true).rectTransform.Fill(8, 2, 8, 2);
+        return b;
+    }
+
+    public static InputField TextInput(Transform parent, string placeholder, string value)
+    {
+        var r = Box(parent, FieldBg);
+        var t = Label(r, "", 18, Cream, false, TextAnchor.MiddleLeft);
+        t.supportRichText = false;
+        t.rectTransform.Fill(14, 2, 14, 2);
+        var ph = Label(r, placeholder, 18, Muted, false, TextAnchor.MiddleLeft);
+        ph.rectTransform.Fill(14, 2, 14, 2);
+        var f = r.gameObject.AddComponent<InputField>();
+        f.textComponent = t;
+        f.placeholder = ph;
+        f.text = value;
+        return f;
+    }
+
+    public static RectTransform Column(Transform parent, float spacing, int pad)
+    {
+        var r = Rect(parent, "col").Fill();
+        var v = r.gameObject.AddComponent<VerticalLayoutGroup>();
+        v.padding = new RectOffset(pad, pad, pad, pad);
+        v.spacing = spacing;
+        v.childAlignment = TextAnchor.UpperCenter;
+        v.childControlWidth = v.childControlHeight = true;
+        v.childForceExpandWidth = v.childForceExpandHeight = false;
+        return r;
+    }
+
+    public static RectTransform Row(Transform parent, float spacing)
+    {
+        var r = Rect(parent, "row");
+        var h = r.gameObject.AddComponent<HorizontalLayoutGroup>();
+        h.spacing = spacing;
+        h.childAlignment = TextAnchor.MiddleCenter;
+        h.childControlWidth = h.childControlHeight = true;
+        h.childForceExpandWidth = h.childForceExpandHeight = false;
+        return r;
+    }
+
+    // Khung ngang tự co theo nội dung (thanh nút)
+    public static RectTransform Bar(Transform parent)
+    {
+        var r = Box(parent, Panel);
+        var h = r.gameObject.AddComponent<HorizontalLayoutGroup>();
+        h.padding = new RectOffset(10, 10, 6, 6);
+        h.spacing = 8;
+        h.childAlignment = TextAnchor.MiddleCenter;
+        h.childControlWidth = h.childControlHeight = true;
+        h.childForceExpandWidth = h.childForceExpandHeight = false;
+        r.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+        return r;
+    }
+
+    public static RectTransform Grid(Transform parent, float w, float h, int cols)
+    {
+        var r = Rect(parent, "grid");
+        var g = r.gameObject.AddComponent<GridLayoutGroup>();
+        g.cellSize = new Vector2(w, h);
+        g.spacing = new Vector2(12, 12);
+        g.childAlignment = TextAnchor.UpperCenter;
+        g.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        g.constraintCount = cols;
+        return r;
+    }
+
+    // Lá bài: dải màu + tên, đồng vàng ở góc (giá công trình / số nhân vật), dòng mô tả
+    public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click)
+    {
+        var r = Box(parent, Parch);
+        r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -4);
+        if (click != null)
+        {
+            var b = r.gameObject.AddComponent<Button>();
+            b.targetGraphic = r.GetComponent<Image>();
+            b.onClick.AddListener(() => click());
+        }
+        var band = Box(r, District(color));
+        band.anchorMin = new Vector2(0, 1);
+        band.anchorMax = Vector2.one;
+        band.pivot = new Vector2(0.5f, 1);
+        band.sizeDelta = new Vector2(-10, 46);
+        band.anchoredPosition = new Vector2(0, -5);
+        Label(band, name, 15, Color.white, true).rectTransform.Fill(22, 2, 6, 2);
+        var d = Label(r, desc, 11, Ink, false, TextAnchor.UpperCenter);
+        d.rectTransform.Fill(8, 8, 8, 58);
+        d.verticalOverflow = VerticalWrapMode.Truncate;
+        var coin = Rect(r, "coin").At(0, 1, -6, 6, 32, 32);
+        var ci = coin.gameObject.AddComponent<Image>();
+        ci.sprite = circle;
+        ci.color = Gold;
+        coin.gameObject.AddComponent<Shadow>();
+        Label(coin, num.ToString(), 17, Ink, true);
+        return r;
+    }
+
+    // Ảnh bo góc trắng (tô màu bằng Image.color), sinh lúc chạy — không cần file ảnh
+    static Sprite RoundSprite(int size, int radius)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                var c = new Vector2(Mathf.Clamp(p.x, radius, size - radius), Mathf.Clamp(p.y, radius, size - radius));
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(radius - Vector2.Distance(p, c) + 0.5f)));
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        return Sprite.Create(tex, new UnityEngine.Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+    }
+}
