@@ -8,19 +8,18 @@ Web chơi board game **Citadels** (luật bản 2016, 27 nhân vật) online cho
 npm install
 npm start          # http://localhost:3000  (đổi cổng: PORT=8080 npm start)
 npm test           # unit test luật chơi + mô phỏng 1200 ván toàn bot
-npm run icons      # tải lại icon vào public/icons.js
-npm run preview    # xem trước giao diện với trạng thái mẫu: http://localhost:3200/preview.html#turn
 ```
+
+Client là bản build Unity WebGL đã có sẵn trong `public/`; sửa / build lại client xem **[unity/README.md](unity/README.md)**.
 
 Bạn bè trong cùng mạng LAN truy cập `http://<IP-máy-bạn>:3000`. Để chơi qua Internet xem **[docs/DEPLOY.md](docs/DEPLOY.md)**:
 Cloudflare Quick Tunnel (chơi ngay từ máy mình) hoặc Render.com (link cố định, miễn phí — `render.yaml` đang tắt từ v3.0.0, bỏ comment để dùng lại).
 
 ## Cách chơi
 
-1. Nhập tên → **Tạo phòng** → gửi link mời (hoặc mã 4 ký tự) cho bạn bè.
-2. Chủ phòng có thể **thêm bot**, chọn mục tiêu 7 hoặc 8 công trình, **bộ nhân vật** (mặc định ngẫu nhiên mỗi ván: mỗi số rút 1 trong 3 nhân vật; hoặc tự chọn) và **tốc độ bot** (Chậm/Vừa/Nhanh — đổi được cả khi đang chơi), rồi **Bắt đầu**.
-3. Bấm **Thoại** (phòng chờ hoặc thanh trên cùng) để nói chuyện bằng micro với mọi người trong phòng; phím **M** tắt/bật micro. Cần mở game qua HTTPS hoặc `localhost`.
-4. Mỗi tab trình duyệt là một người chơi riêng — tải lại trang vẫn giữ chỗ. Người rời phòng giữa ván sẽ được bot chơi thay.
+1. Nhập tên → **Tạo phòng** → gửi mã 4 ký tự cho bạn bè (họ nhập mã → **Vào phòng**).
+2. Chủ phòng **thêm bot** rồi **Bắt đầu** (bộ nhân vật ngẫu nhiên mỗi ván: mỗi số rút 1 trong 3 nhân vật).
+3. Người rời phòng giữa ván sẽ được bot chơi thay. Bản Unity hiện chưa có chat, thoại, tuỳ chọn phòng và kỹ năng nhiều bước của một số nhân vật (xem `unity/README.md`).
 
 ## Luật đã cài đặt (Citadels bản 2016)
 
@@ -51,9 +50,8 @@ Cloudflare Quick Tunnel (chơi ngay từ máy mình) hoặc Render.com (link c�
 - `server/room.js` — 1 phòng chơi (người chơi, bot, đồng hồ lượt, chuyển tín hiệu thoại), dùng chung cho 2 cách chạy server.
 - `server/index.js` — server Node: Express + WebSocket, phòng lưu trong bộ nhớ.
 - `cf/worker.js` — server Cloudflare Workers: mỗi phòng 1 Durable Object, ván được lưu lại nên deploy không mất ván.
-- `public/net.js` — kết nối WebSocket của client, tự nối lại khi mất mạng.
-- `public/voice.js` — thoại theo phòng (WebRTC nối trực tiếp, không qua server).
-- `public/` — giao diện (HTML/CSS/JS thuần). Icon từ [game-icons.net](https://game-icons.net) (CC BY 3.0).
+- `unity/` — client Unity 6 (C#): bàn 3D, giao diện, kết nối WebSocket. Mô hình nhà [Kenney](https://kenney.nl) Fantasy Town Kit (CC0).
+- `public/` — bản build WebGL của client Unity (sinh tự động, không sửa tay).
 - `test/` — unit test (`node:test`).
 
 ## Phát triển với Claude Code (quy trình SDLC)

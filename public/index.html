@@ -1,32 +1,36 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0f1a">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="Citadels">
-  <title>Citadels Online</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏰</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Citadels · Unity</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0f1a; overflow: hidden; }
+    #unity-canvas { width: 100vw; height: 100vh; height: 100dvh; display: block; background: #0b0f1a; touch-action: none; }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      color: #e8b54f; font: 700 28px system-ui, sans-serif; letter-spacing: 1px; }
+    #bar { width: 220px; height: 6px; border-radius: 3px; background: #ffffff1a; overflow: hidden; }
+    #fill { width: 0; height: 100%; background: #e8b54f; transition: width .2s; }
+  </style>
 </head>
 <body>
-  <div id="app"></div>
-  <div id="overlay"></div>
-  <div id="modal"></div>
-  <div id="toast"></div>
-  <script src="net.js"></script>
-  <script src="icons.js"></script>
-  <script src="voice.js"></script>
-  <script src="sfx.js"></script>
-  <script src="app.js"></script>
-  <script type="module" src="city3d.js"></script>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loading">Citadels<div id="bar"><div id="fill"></div></div></div>
+  <script src="Build/public.loader.js"></script>
+  <script>
+    // Canvas phủ cả màn hình; giới hạn mật độ điểm ảnh 2x cho đỡ nóng máy điện thoại
+    createUnityInstance(document.querySelector('#unity-canvas'), {
+      dataUrl: 'Build/public.data.unityweb',
+      frameworkUrl: 'Build/public.framework.js.unityweb',
+      codeUrl: 'Build/public.wasm.unityweb',
+      companyName: "DefaultCompany",
+      productName: "Citadels",
+      productVersion: "1.0",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      autoSyncPersistentDataPath: true,
+    }, (p) => { document.querySelector('#fill').style.width = p * 100 + '%'; })
+      .then(() => document.querySelector('#loading').remove())
+      .catch((e) => { document.querySelector('#loading').textContent = String(e); });
+  </script>
 </body>
 </html>

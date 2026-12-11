@@ -3,9 +3,7 @@ node_modules/
 *.log
 .DS_Store
 .claude/settings.local.json
-scripts/preview/states.js
-# Bản Cloudflare: three.js chép lúc build, dữ liệu wrangler dev, biến bí mật khi chạy local
-public/vendor/
+# Bản Cloudflare: dữ liệu wrangler dev, biến bí mật khi chạy local
 .wrangler/
 .dev.vars
 # Mockup của skill brainstorming

@@ -1,7 +1,7 @@
 # Tiến độ dự án — Citadels Online
 
 > File bàn giao giữa các phiên làm việc. **Đọc file này đầu tiên khi tiếp tục.**
-> Cập nhật lần cuối: 2026-12-11 (dọn skill, bản thử Unity — mục 29).
+> Cập nhật lần cuối: 2026-12-11 (Unity thành client chính, gỡ UI web cũ — mục 29, 30).
 
 ## Trạng thái nhanh
 
@@ -66,6 +66,7 @@ Sửa code server phải khởi động lại server; sửa client thì chỉ c�
 27. **Màn chơi 1 bàn 3D, người chơi ngồi quanh bàn** (2026-12-04, nhánh `main-cloudflare`) — thiết kế duyệt trên Figma (file "Citadels Online — Giao diện mới (bản duyệt)", key `qdj5k0w0DQJsBZKjjUWZlm`), người dùng chốt **giữ màu hiện tại**, chỉ đổi bố cục. Code: `renderStage` / `renderCallBar` / `renderSeats` / `renderDock` + `turnActions` / `renderMenu` / `renderResults`; bỏ cột phải, ô thông tin cũ, bảng tên 3D, thanh vòng, bảng lượt `main`, khay thu gọn; CSS cũ dọn 546 rule. Kiểm tra: `npm test` pass; ảnh 1366 / 390×844 / 844×390 / 820×1180; view tự kiểm thử uxtest, endtest, autoendtest, clocktest, avatartest, touchtap, logscroll đạt (sfx: 2 mục nhạc nền false & searchtest treo — giống hệt bản HEAD cũ, do Edge headless). Lưu ý tên lớp CSS mới không được trùng lớp cũ (đã dính `.in-game`, `.seats`). 5 skill Figma trong `.claude/skills/`. **Việc tiếp:** người dùng chơi thử thật (nhất là điện thoại), góp ý vị trí ghế khi 6–8 người.
 28. **Kiểm giao diện bằng ván mô phỏng** (2026-12-05, nhánh `main-cloudflare`) — `mkstates.js` sinh `window.SIM` (6 ván bot 2–8 người, ~380 trạng thái); view `uisim` + `scripts/preview/uisim.ps1` kiểm 7 cỡ màn, hiện OK hết. Sửa: lá bài cao bằng nhau, nhãn lý do không tràn, ghế bàn 6–8 người (`.table-seats.many`) trên điện thoại dọc/ngang. Sau đó: trỏ lá bài không còn giật (`lockFan`, view `hovtest`), lá cách nhau 6px, bong bóng ghế sát mép, ghế gọn khi vùng bàn thấp (container query). Ván mô phỏng sinh ngẫu nhiên mỗi lần chạy `npm run preview` → số trạng thái trong báo lỗi chỉ đúng với lần chạy server đó.
 29. **Dọn skill + bản thử giao diện Unity** (2026-12-11, chưa commit) — người dùng chê giao diện xấu, muốn thử Unity (đã được báo: máy chưa cài Unity, WebGL nặng hơn nhiều, phải viết lại client). Skill: chỉ giữ `sdlc hotfix release citadels-rules systematic-debugging` (gỡ 29 skill bên thứ ba + lệnh `/revise-claude-md`; tắt plugin `example-skills` trong `~/.claude/settings.json`). Unity: thư mục `unity/` (xem `unity/README.md`) — client C# dùng chung giao thức WebSocket, không scene (tự dựng lúc Play), bàn 3D bằng khối cơ bản, uGUI dựng bằng code, build WebGL vào `public/unity/` (gitignore). Sau đó cài Unity 6000.3.30f1 + WebGL (`D:\Unity`, qua Unity CLI, license Personal của người dùng), build WebGL thành công — bản build commit trong `public/unity/` (bỏ khỏi gitignore), chạy tại `/unity/` trên Cloudflare. Đã chạy thử thật bằng Edge headless + CDP (script tạm: tạo phòng → 3 bot → vào ván → chọn nhân vật đều chạy). Sửa: shader Standard bị cắt khi build (màu hồng) → vật liệu `Assets/Resources/Base.mat`; template trang `Assets/WebGLTemplates/Citadels`. Còn: màn "Made with Unity" lúc mở, camera giữ góc xoay của phòng chờ khi vào ván, nhãn ghế đè khu của mình. **Việc tiếp:** người dùng chơi thử bản Unity rồi quyết định đi tiếp Unity hay quay lại làm đẹp bản web (mẫu nhà CC0 như Kenney dùng được cho cả hai).
+30. **Unity thành client chính, gỡ UI web cũ** (2026-12-11, nhánh `main-cloudflare`) — người dùng chọn "xoá hẳn UI cũ ngay" (đã được báo các phần còn thiếu). Bản build Unity ở `public/` (trang chính). Làm đẹp: nhà Kenney Fantasy Town Kit (CC0, 30 mảnh trong `unity/Assets/Resources/Kenney`), hình lá bài chụp từ mẫu nhà (`Table.Art`), camera 40°, bàn tròn mịn, viền tối, tắt splash. Cách làm: Editor mở bản ở ổ D + gói `com.unity.pipeline` → CLI biên dịch / Play / chụp màn hình trong vài giây (`unity/README.md`); 7 skill Unity trong `.claude/skills/`. Workers Builds: Build command phải để trống. **Việc tiếp (theo ưu tiên):** bù kỹ năng nhiều bước cho nhân vật (Pháp sư, Lãnh chúa, Thẩm phán, Kẻ tống tiền, Gián điệp, Thầy phép, Nhà tiên tri…), chat, âm thanh, tuỳ chọn phòng, xem thành phố / nhật ký; thử trên điện thoại thật (bản WebGL ~11,6MB, WASM 9,1MB — gói pipeline có thể làm nặng thêm, xem skill `optimize-web`); cân nhắc URP + hậu kỳ (skill `migrate-birp-to-urp`, `urp-postprocessing`).
 
 ## Điểm cần nhớ khi sửa code
 
@@ -75,15 +76,9 @@ Sửa code server phải khởi động lại server; sửa client thì chỉ c�
 - Client vẽ lại toàn bộ `#app` mỗi lần nhận state; trạng thái UI cục bộ nằm trong object `ui` (mode, logOpen, logFilter, rulesOpen...). Cửa sổ luật chơi vẽ riêng vào `#modal`, overlay thông báo vào `#overlay`.
 - Đơn giản hóa so với luật giấy: Nghĩa địa tự động, Kiến trúc sư nhận 2 lá đầu lượt, bài bỏ xuống đáy chồng.
 
-## Công cụ kiểm tra giao diện (đã lưu trong repo)
+## Công cụ kiểm tra giao diện
 
-1. Trong WSL: `npm run preview` → sinh `scripts/preview/states.js` từ engine thật rồi phục vụ http://localhost:3200/preview.html.
-2. Trên Windows: `.\scripts\preview\shoot.ps1 -Views turn,draft,gallery` → ảnh ở `%TEMP%\citadels-shots\`.
-   - View: `turn draft wait end purple gallery lobby home fx warlord rules-rules rules-chars rules-districts rules-tips`.
-   - `-Query '?only3d&h=900'` chỉ hiện khung 3D phóng to (soi mô hình nhà). `fx` = giả lập lá bài đang nghiêng + nhân vật vừa lộ diện.
-3. Lưu ý: Edge headless dùng `--disable-gpu` vẫn chạy WebGL (SwiftShader). Không dùng `scrollIntoView` khi chụp (ảnh bị đen). Điện thoại: nhúng iframe rộng 390px.
-4. Ván mô phỏng: `.\scripts\preview\uisim.ps1` (mỗi cỡ màn ≤30 giây, tự tắt Edge headless); báo lỗi kèm số trạng thái → `shoot.ps1 -Views sim121 -Device 390x844 -Touch`.
-5. Test socket thật (e2e) cần `socket.io-client` trong `/tmp/e2edeps` — WSL khởi động lại sẽ mất, cài lại bằng `npm i socket.io-client@4.7.5` trong thư mục đó.
+Công cụ preview của UI web cũ (`scripts/preview/`) đã gỡ cùng UI cũ (2026-12-11). Giờ soi giao diện bằng Unity Editor + gói Pipeline (Play Mode, `capture game_view`) — xem `unity/README.md`. Chạy thử bản WebGL: Edge headless qua DevTools (CDP) — script tạm trong scratchpad, nhớ tắt Edge headless sau khi chạy; Unity WASM tải lâu trên SwiftShader → chờ ~10 giây sau khi tải xong rồi mới bấm.
 
 ## Việc tiếp theo (gợi ý, theo ưu tiên)
 

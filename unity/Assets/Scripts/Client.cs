@@ -64,12 +64,14 @@ public class Client : MonoBehaviour
 
     void LateUpdate()
     {
+        float k = canvas.scaleFactor;
         foreach (var (label, pi) in seats)
         {
             if (!label || pi >= table.Anchors.Count) continue;
             var s = table.Cam.WorldToScreenPoint(table.Anchors[pi]);
             label.gameObject.SetActive(s.z > 0);
-            label.position = new Vector3(s.x, s.y, 0); // canvas Overlay: position = pixel trên màn
+            // canvas Overlay: position = pixel trên màn; chừa thanh trên và hàng bài + khu của mình ở dưới
+            label.position = new Vector3(Mathf.Clamp(s.x, 110 * k, Screen.width - 110 * k), Mathf.Clamp(s.y, 345 * k, Screen.height - 130 * k), 0);
         }
     }
 
@@ -165,6 +167,7 @@ public class Client : MonoBehaviour
         if (root) Destroy(root.gameObject);
         seats.Clear();
         root = Ui.Rect(canvas.transform, "screen").Fill();
+        Ui.Vignette(root);
         if (room == null) Home();
         else if (roomInfo == null) Ui.Label(root, T("Đang kết nối…", "Connecting…"), 22, Ui.Cream);
         else if (game == null) Lobby();
@@ -273,7 +276,7 @@ public class Client : MonoBehaviour
             int cid = (int)c["id"];
             bool can = mine && costs?[cid.ToString()] is JObject info && info["why"]?.Type == JTokenType.Null;
             float off = i - (n - 1) / 2f;
-            var card = Ui.Card(area, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), can ? () => Act("build", "cardId", cid) : (Action)null);
+            var card = Ui.Card(area, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), can ? () => Act("build", "cardId", cid) : (Action)null, Table.Art(c));
             card.At(0.5f, 0, off * step, -off * off * 1.5f, 112, 160);
             card.localRotation = Quaternion.Euler(0, 0, -off * 2.5f);
             if (mine && !can) card.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
@@ -288,7 +291,7 @@ public class Client : MonoBehaviour
             foreach (var c in drawn)
             {
                 int cid = (int)c["id"];
-                Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("keepCard", "cardId", cid));
+                Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("keepCard", "cardId", cid), Table.Art(c));
             }
             return;
         }

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Thay đổi lớn — client Unity thay UI web cũ
+- Trang chính (`/`) là client **Unity 6 WebGL** (`unity/`, bản build trong `public/`): bàn 3D với nhà ráp từ Kenney Fantasy Town Kit (CC0) — mỗi màu 1 kiểu (dinh thự gỗ, đền mái nhọn, sạp chợ / nhà buôn, tháp canh cờ đỏ, kỳ quan: cối xay gió / cối xay nước / đài phun nước / tháp phù thuỷ), cối xay quay; lá bài có hình minh hoạ chụp từ chính mẫu nhà; bàn gỗ tròn mịn, viền tối, khung viền vàng; không còn màn "Made with Unity".
+- Gỡ UI web cũ: `public/app.js`, `style.css`, `city3d.js`, `voice.js`, `sfx.js`, `net.js`, `icons.js`, công cụ `scripts/preview/`, `fetch-icons.js`, `cf-vendor.js`, thư viện `three`. Server giữ nguyên (`/cards.json`, `/ice.json`, sự kiện chat / thoại vẫn còn cho bản Unity sau này).
+- **Tạm thiếu so với UI cũ:** chat, thoại, âm thanh, tuỳ chọn phòng, avatar, nhật ký đầy đủ, xem thành phố người khác, luật chơi, kỹ năng nhiều bước của ~14 nhân vật (hết giờ server tự xử lý) — xem `unity/README.md`.
+- Workers Builds: **Build command phải để trống** (trước là `node scripts/cf-vendor.js`).
+
 ### Thay đổi — tới lượt mình dễ nhận ra hơn
 - Bảng báo khi tới lượt mình khác hẳn lượt người khác: chữ lớn "⭐ Lượt của bạn!" (tên nhân vật xuống dòng dưới), viền vàng đậm, vòng sáng lan ra 2 lần, hiện lâu hơn (2,9 giây).
 - Suốt lượt của mình: khung sáng vàng ôm quanh màn chơi, nhấp nháy nhẹ (`body.my-turn .stage::after`, chỉ đổi opacity). Tắt khi máy bật giảm chuyển động. Preview: view `myturnfx`.

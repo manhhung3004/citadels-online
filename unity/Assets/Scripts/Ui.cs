@@ -59,7 +59,31 @@ public static class Ui
         img.sprite = round;
         img.type = Image.Type.Sliced;
         img.color = c;
+        if (c == Panel) r.gameObject.AddComponent<Outline>().effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.3f); // viền vàng mảnh cho khung
         return r;
+    }
+
+    // Lớp tối dần ra mép màn hình (vẽ dưới cùng) cho cảnh có chiều sâu
+    static Texture2D vignette;
+    public static void Vignette(Transform parent)
+    {
+        if (!vignette)
+        {
+            const int n = 128;
+            vignette = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                    px[y * n + x] = new Color32(0, 0, 0, (byte)(200 * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.55f, 1.35f, d))));
+                }
+            vignette.SetPixels32(px);
+            vignette.Apply();
+        }
+        var img = Rect(parent, "vignette").Fill().gameObject.AddComponent<RawImage>();
+        img.texture = vignette;
+        img.raycastTarget = false;
     }
 
     // Neo + tâm xoay cùng 1 điểm (0..1), pos tính từ điểm neo
@@ -180,8 +204,8 @@ public static class Ui
         return r;
     }
 
-    // Lá bài: dải màu + tên, đồng vàng ở góc (giá công trình / số nhân vật), dòng mô tả
-    public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click)
+    // Lá bài: dải màu + tên, đồng vàng ở góc (giá công trình / số nhân vật), ảnh minh hoạ (nếu có), dòng mô tả
+    public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click, Texture art = null)
     {
         var r = Box(parent, Parch);
         r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -4);
@@ -198,8 +222,21 @@ public static class Ui
         band.sizeDelta = new Vector2(-10, 46);
         band.anchoredPosition = new Vector2(0, -5);
         Label(band, name, 15, Color.white, true).rectTransform.Fill(22, 2, 6, 2);
+        if (art)
+        {
+            var pic = Rect(r, "art");
+            pic.anchorMin = new Vector2(0, 1);
+            pic.anchorMax = Vector2.one;
+            pic.pivot = new Vector2(0.5f, 1);
+            pic.sizeDelta = new Vector2(0, 66);
+            pic.anchoredPosition = new Vector2(0, -50);
+            var ri = pic.gameObject.AddComponent<RawImage>();
+            ri.texture = art;
+            ri.raycastTarget = false;
+            ri.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+        }
         var d = Label(r, desc, 11, Ink, false, TextAnchor.UpperCenter);
-        d.rectTransform.Fill(8, 8, 8, 58);
+        d.rectTransform.Fill(8, 6, 8, art ? 118 : 58);
         d.verticalOverflow = VerticalWrapMode.Truncate;
         var coin = Rect(r, "coin").At(0, 1, -6, 6, 32, 32);
         var ci = coin.gameObject.AddComponent<Image>();

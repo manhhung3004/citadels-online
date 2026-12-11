@@ -171,7 +171,7 @@ npm run cf:deploy           # lần đầu Cloudflare hỏi đặt tên subdomai
 
 Xong sẽ có link dạng `https://citadels-online.<subdomain>.workers.dev` — gửi cho bạn bè.
 
-> Deploy tự động từ GitHub (Workers Builds) thay vì chạy lệnh trên máy: dashboard → Workers & Pages → Create → Import a repository → chọn repo; **Project name** phải trùng `name` trong `wrangler.jsonc` (`citadels-online`), **Build command** `node scripts/cf-vendor.js`, **Deploy command** `npx wrangler deploy`, **Production branch** là nhánh có code Cloudflare. Mỗi lần push lên nhánh đó Cloudflare tự deploy.
+> Deploy tự động từ GitHub (Workers Builds) thay vì chạy lệnh trên máy: dashboard → Workers & Pages → Create → Import a repository → chọn repo; **Project name** phải trùng `name` trong `wrangler.jsonc` (`citadels-online`), **Build command** để trống (client là bản build Unity đã commit trong `public/`; trước 2026-12-11 là `node scripts/cf-vendor.js` — script này đã xoá), **Deploy command** `npx wrangler deploy`, **Production branch** `main-cloudflare`. Mỗi lần push lên nhánh đó Cloudflare tự deploy.
 
 ### Cập nhật phiên bản mới
 
