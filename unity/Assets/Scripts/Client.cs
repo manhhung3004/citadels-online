@@ -55,6 +55,9 @@ public class Client : MonoBehaviour
     bool askTurn; // hộp gắn với lượt hiện tại: sang lượt khác thì tự đóng
     int lastTick; // số giây đồng hồ lần trước (tích tắc chỉ kêu khi đổi giây)
     bool myMove; // lần state trước đang tới mình hành động (chọn nhân vật / lượt)
+    // Hiệu ứng hiện ra chỉ chạy lần đầu (giao diện vẽ lại cả khi có tin chat): cửa sổ chọn theo tiêu đề, thanh lượt theo lượt
+    string popShown, popNow, barShown, barNow;
+    bool askPop;
 
     float W => ((RectTransform)canvas.transform).rect.width;
     float H => ((RectTransform)canvas.transform).rect.height;
@@ -87,6 +90,7 @@ public class Client : MonoBehaviour
         table = new GameObject("Table").AddComponent<Table>();
         Table.Picked = (card, owner) => { inspect = card; inspectOwner = owner; Render(); }; // bấm chỗ trống: đóng
         canvas = Ui.MakeCanvas();
+        Anim.Hud = canvas;
         Fit();
         nick = PlayerPrefs.GetString("citadels-name", "");
         avatar = PlayerPrefs.GetString("citadels-avatar", AVATARS[UnityEngine.Random.Range(0, AVATARS.Length)]);
@@ -102,6 +106,7 @@ public class Client : MonoBehaviour
 
     void Update()
     {
+        if (Input.touchCount > 0) Hover.Touched = true;
         if (refit) { refit = false; Render(); }
         // xoay máy / đổi cỡ cửa sổ; đang gõ thì thôi (bàn phím ảo làm màn co lại — dựng lại sẽ mất ô đang gõ)
         var sel = UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject;
@@ -114,9 +119,10 @@ public class Client : MonoBehaviour
         if (clock)
         {
             int left = Mathf.Max(0, Mathf.CeilToInt(deadline - now));
-            clock.text = deadline > 0 ? $"{left}s" : "";
-            // 10 giây cuối khi tới mình (chọn nhân vật / hành động): tích tắc mỗi giây
-            if (deadline > 0 && left > 0 && left <= 10 && left != lastTick && game != null && (int?)game["actor"] == (int?)game["me"]) Sfx.Play("tick");
+            clock.text = $"{left}s";
+            clock.color = left <= 10 ? Ui.Hex("#ff6b5a") : Ui.GoldHi;
+            // đồng hồ chỉ có khi tới mình (xem TopBar): 10 giây cuối tích tắc mỗi giây
+            if (left > 0 && left <= 10 && left != lastTick) Sfx.Play("tick");
             lastTick = left;
         }
         if (toast) toast.transform.parent.gameObject.SetActive(now < toastUntil);
@@ -135,7 +141,7 @@ public class Client : MonoBehaviour
             label.position = new Vector3(Mathf.Clamp(s.x, hw, Screen.width - hw), Mathf.Clamp(s.y, (Portrait ? 240 : 200) * k, Screen.height - (Portrait ? 160 : 80) * k), 0);
         }
         // Rê chuột lên nhà (máy tính, không có cảm ứng): hộp nhỏ ghi tên · giá · chủ, đi theo chuột
-        var hv = Input.touchSupported || game == null ? null : table.Hover;
+        var hv = Hover.Touched || game == null ? null : table.Hover;
         if (hv != null && !tip)
         {
             tip = Ui.Box(canvas.transform, new Color(0.07f, 0.05f, 0.04f, 0.92f));
@@ -267,6 +273,15 @@ public class Client : MonoBehaviour
             Anim.Banner(canvas, T($"Vòng {round}", $"Round {round}"), T("Chọn nhân vật", "Choose characters"), Ui.GoldHi);
             return;
         }
+        // Sát thủ / Kẻ trộm / Phù thuỷ vừa chọn mục tiêu (server công khai số đó): chữ lớn kèm huy hiệu người ra tay
+        foreach (var (field, vi, en, by, rk, snd) in new[] { ("killed", "Bị ám sát", "Assassinated", "assassin", 1, "destroy"),
+            ("robbed", "Bị trộm", "Robbed", "thief", 2, "coin"), ("bewitched", "Bị yểm bùa", "Bewitched", "witch", 1, "crown") })
+            if (b[field]?.Type == JTokenType.Integer && !JToken.DeepEquals(a[field], b[field]))
+            {
+                Sfx.Play(snd);
+                Anim.Banner(canvas, T(vi, en), CharName((int)b[field]), field == "robbed" ? Ui.GoldHi : Ui.Danger, Icon(by), Table.Robe(rk));
+                return;
+            }
         var ta = a["turn"] as JObject;
         var tb = b["turn"] as JObject;
         if (tb == null || (ta != null && (int?)ta["rank"] == (int?)tb["rank"])) return;
@@ -299,6 +314,7 @@ public class Client : MonoBehaviour
     {
         if (root) Destroy(root.gameObject);
         seats.Clear();
+        popNow = barNow = null;
         root = Ui.Rect(canvas.transform, "screen").Fill();
         Ui.Vignette(root);
         if (room == null) Home();
@@ -315,6 +331,8 @@ public class Client : MonoBehaviour
         toast = Ui.Label(box, toastText, 16, Color.white);
         box.gameObject.SetActive(Time.unscaledTime < toastUntil);
         ChatBox();
+        popShown = popNow;
+        barShown = barNow;
     }
 
     void Ask(string text, string yesText, Action yes, bool turn = false)
@@ -323,6 +341,7 @@ public class Client : MonoBehaviour
         askYesText = yesText;
         askYes = yes;
         askTurn = turn;
+        askPop = true;
         Render();
     }
 
@@ -332,6 +351,7 @@ public class Client : MonoBehaviour
         var dim = Ui.Rect(root, "dim").Fill();
         dim.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.88f); // màu tuyến tính: alpha 0.88 ≈ tối đi 60% khi nhìn
         var p = Ui.Box(dim, Ui.Panel).At(0.5f, 0.5f, 0, 0, Mathf.Min(460, W - 24), 200);
+        if (askPop) { askPop = false; Anim.Pop(p); }
         Ui.Label(p, askText, 19, Ui.Cream).rectTransform.Fill(24, 78, 24, 18);
         var bar = Ui.Row(p, 12).At(0.5f, 0, 0, 20, 292, 46);
         Ui.Btn(bar, T("Huỷ", "Cancel"), () => { askYes = null; Render(); }, Ui.FieldBg, Ui.Cream).Size(130, 46);
@@ -451,7 +471,7 @@ public class Client : MonoBehaviour
         if (text.Length == 0) return;
         Emit("chat", text);
         chatIn.text = "";
-        if (!Input.touchSupported) chatIn.ActivateInputField(); // điện thoại: không bật lại bàn phím ảo sau khi gửi
+        if (!Hover.Touched) chatIn.ActivateInputField(); // điện thoại: không bật lại bàn phím ảo sau khi gửi
     }
 
     void Home()
@@ -613,9 +633,21 @@ public class Client : MonoBehaviour
         for (int i = 0; i < players.Count; i++) if (i != me) seats.Add((Seat(players[i], i), i));
         if (me >= 0) Dock(players[me], me);
         Hand(mine);
+        ZoomBar();
         if ((string)game["phase"] == "ended") Results();
         else if (game["draft"]?["options"] is JArray opts) Picker(opts);
         else if (mine) TurnBar(turn);
+    }
+
+    // Phóng to / thu nhỏ / đặt lại góc nhìn: cột nút nhỏ sát mép phải — máy tính ở góc dưới (hàng bài ở giữa không chạm tới),
+    // màn dọc nhỏ trên thanh lượt, màn ngang nhỏ trên hàng bài
+    void ZoomBar()
+    {
+        var p = Ui.Box(root, Ui.Panel).At(1, 0, -12, Portrait ? 292 : Compact ? 132 : 12, 72, 132);
+        var col = Ui.Column(p, 6, 6);
+        Ui.Btn(col, "+", () => table.Zoom(-2.5f), Ui.FieldBg, Ui.Cream, 22).Size(60, 36);
+        Ui.Btn(col, "–", () => table.Zoom(2.5f), Ui.FieldBg, Ui.Cream, 22).Size(60, 36);
+        Ui.Btn(col, T("Đặt lại", "Reset"), table.ResetView, Ui.FieldBg, Ui.Cream, 12).Size(60, 36);
     }
 
     // Nhãn ghế người khác (ngoài mép bàn): nhỏ, mờ; tới lượt người đó thì sáng, to hơn, viền vàng. Bấm: xem thành phố
@@ -807,6 +839,8 @@ public class Client : MonoBehaviour
         }, Ui.FieldBg, Ui.Cream).Size(140, 48);
         end.interactable = acted;
         if (Portrait) end.transform.SetAsFirstSibling();
+        barNow = skillTurn;
+        if (barNow != barShown) Anim.Pop(bar, new Vector2(0, -90)); // đầu lượt: thanh nút trượt từ dưới lên
         if (skill != null) SkillPopup();
     }
 
@@ -1019,6 +1053,8 @@ public class Client : MonoBehaviour
         float fit = Mathf.Min(1, (H - 90) / h, (W - 16) / w);
         var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, Mathf.Min(60, H / 2 - 70 - h * fit / 2), w, h);
         p.localScale = Vector3.one * fit;
+        popNow = title;
+        if (title != popShown) Anim.Pop(p);
         Ui.Label(p, title, 21, Ui.GoldHi, true).rectTransform.At(0.5f, 1, 0, -12, w - 20, 36);
         if (bar)
         {
@@ -1035,7 +1071,8 @@ public class Client : MonoBehaviour
     void TopBar()
     {
         var right = Ui.Bar(root).At(1, 1, -12, -12, 0, 52);
-        clock = Ui.Label(right, "", 18, Ui.GoldHi, true).Size(56, 40);
+        // Đồng hồ đếm giờ chỉ hiện khi tới mình (chọn nhân vật / hành động) — lượt người khác không để ô trống
+        clock = deadline > 0 && game != null && (int?)game["actor"] == (int?)game["me"] ? Ui.Label(right, "", 18, Ui.GoldHi, true).Size(56, 40) : null;
         if (roomInfo != null)
         {
             int unread = (roomInfo["chat"] as JArray ?? new JArray()).Count(m => (double)m["at"] > chatSeenAt);

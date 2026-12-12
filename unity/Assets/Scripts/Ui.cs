@@ -286,7 +286,7 @@ public static class Ui
         return content;
     }
 
-    // Huy hiệu tròn (giữa parent): viền vàng, nền màu c có bóng, điểm sáng, icon trắng ở giữa
+    // Huy hiệu tròn (giữa parent): viền vàng, nền màu c có bóng, icon trắng ở giữa
     public static RectTransform Badge(Transform parent, float size, Color c, Texture icon)
     {
         Image Disc(Transform p, float s, Color col, float x = 0, float y = 0)
@@ -300,8 +300,7 @@ public static class Ui
         var ring = Disc(parent, size, Gold);
         ring.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -2);
         Disc(ring.transform, size * 0.89f, Color.Lerp(c, Ink, 0.25f));
-        Disc(ring.transform, size * 0.76f, c, -size * 0.03f, size * 0.03f);
-        Disc(ring.transform, size * 0.42f, new Color(1, 1, 1, 0.22f), -size * 0.16f, size * 0.16f); // điểm sáng bóng
+        Disc(ring.transform, size * 0.76f, c); // đúng tâm (điểm sáng lệch góc trước đây nhìn như vòng trắng bị lệch)
         if (icon)
         {
             var ri = Rect(ring.transform, "icon").At(0.5f, 0.5f, 0, 0, size * 0.58f, size * 0.58f).gameObject.AddComponent<RawImage>();

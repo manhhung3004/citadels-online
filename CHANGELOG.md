@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### Tính năng / sửa lỗi — hoạt ảnh mới, vương miện mới
+- Chữ nổi: +N / −N trên chồng xu khi vàng đổi, +giá trên nhà vừa xây.
+- Cửa sổ chọn và hộp xác nhận bật ra khi hiện; thanh nút lượt trượt lên đầu mỗi lượt.
+- Chữ lớn "Bị ám sát / Bị trộm / Bị yểm bùa" kèm huy hiệu người ra tay và âm thanh.
+- Vương miện làm lại (trên gối nhung đỏ, chóp nhọn, đá quý), to hơn, đặt trước khu đất người giữ (phía tâm bàn); đổi chủ thì lật bay vòng cung sang người mới.
+- Sửa: console báo hàng nghìn dòng "Could not produce class with ID 115" (lớp MonoScript bị cắt khi build) — thêm object `KeepScripts` vào scene.
+- Sửa: icon trên huy hiệu tròn có vòng trắng lệch; trên máy tính lá bài không nhô lên khi rê chuột và mất hộp tên khi rê lên nhà.
+- Nút + / – / Đặt lại ở góc dưới phải (phóng to, thu nhỏ, về góc nhìn từ chỗ mình ngồi); lăn chuột / nút phóng mượt.
+- Bàn to hơn (bán kính 5,7 → 6), khu đất dời ra xa tâm và tính bề rộng theo mép trong — các khu đất luôn cách nhau một khe (6–8 người trước đây dính sát).
+- Ô đếm giờ chỉ hiện khi tới lượt mình, 10 giây cuối chữ đỏ; lượt người khác không còn ô trống trên thanh trên.
+
 ### Tính năng — bố cục riêng cho điện thoại
 - Màn nhỏ (cạnh ngắn < 560 px): giao diện to ~1,6 lần — nút cao ~40 px, chữ to hơn; xoay máy thì tự xếp lại.
 - Màn dọc: thanh trên chỉ còn đồng hồ, Chat và nút Menu (Nhật ký, Luật, ngôn ngữ, âm thanh, Rời); ô thông tin của mình lên trên; hàng bài dùng hết bề ngang; thanh lượt 2 cột, nút Kết thúc lượt luôn ở góc phải; nhãn ghế nhỏ hơn.

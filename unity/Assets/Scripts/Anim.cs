@@ -8,6 +8,8 @@ using UnityEngine.UI;
 public class Anim : MonoBehaviour
 {
     public static float BusyUntil; // Table đọc để không vẽ thưa khi đang có chuyển động
+    public static Camera Cam; // camera bàn (Table đặt) — chữ nổi bám theo điểm 3D
+    public static Canvas Hud; // canvas giao diện (Client đặt)
     static Anim run;
     static Anim R => run ? run : run = new GameObject("Anim").AddComponent<Anim>();
     static RectTransform banner;
@@ -15,6 +17,67 @@ public class Anim : MonoBehaviour
     public static void Keep(float sec) => BusyUntil = Mathf.Max(BusyUntil, Time.unscaledTime + sec);
 
     static float EaseOutBack(float x) => 1 + 2.70158f * Mathf.Pow(x - 1, 3) + 1.70158f * Mathf.Pow(x - 1, 2);
+
+    // Chữ nổi (+2 vàng, −3, +5 điểm…) bật ra ở điểm 3D world rồi bay lên, mờ dần. Canvas lồng thứ tự cao → nằm trên giao diện
+    public static void Float(Vector3 world, string text, Color col, float delay = 0)
+    {
+        if (!Cam || !Hud) return;
+        var r = Ui.Rect(Hud.transform, "float").At(0, 0, 0, 0, 160, 44);
+        r.pivot = new Vector2(0.5f, 0);
+        var cv = r.gameObject.AddComponent<Canvas>();
+        cv.overrideSorting = true;
+        cv.sortingOrder = 15;
+        var t = Ui.Label(r, text, 30, col, true);
+        t.raycastTarget = false;
+        t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.7f);
+        r.gameObject.SetActive(false);
+        Keep(delay + 1.6f);
+        R.StartCoroutine(FloatCo(r, t, world, delay));
+    }
+
+    static IEnumerator FloatCo(RectTransform r, Text t, Vector3 world, float delay)
+    {
+        if (delay > 0) yield return new WaitForSeconds(delay);
+        if (!r) yield break;
+        r.gameObject.SetActive(true);
+        var c = t.color;
+        for (float k = 0; k < 1 && r && Cam; k += Time.unscaledDeltaTime / 1.4f)
+        {
+            var s = Cam.WorldToScreenPoint(world);
+            r.position = new Vector3(s.x, s.y + 90 * k * Hud.scaleFactor, 0); // canvas Overlay: position = pixel trên màn
+            r.localScale = Vector3.one * (k < 0.15f ? EaseOutBack(k / 0.15f) : 1);
+            t.color = new Color(c.r, c.g, c.b, k < 0.6f ? 1 : (1 - k) / 0.4f);
+            yield return null;
+        }
+        if (r) Destroy(r.gameObject);
+    }
+
+    // Hiện ra: bật từ nhỏ + mờ → rõ (cửa sổ chọn), off ≠ 0: trượt từ chỗ lệch off về (thanh nút lượt)
+    public static void Pop(RectTransform r, Vector2 off = default)
+    {
+        var cg = r.GetComponent<CanvasGroup>();
+        if (!cg) cg = r.gameObject.AddComponent<CanvasGroup>();
+        Keep(0.4f);
+        R.StartCoroutine(PopCo(r, cg, off));
+    }
+
+    static IEnumerator PopCo(RectTransform r, CanvasGroup cg, Vector2 off)
+    {
+        var end = r.anchoredPosition;
+        var s = r.localScale;
+        for (float k = 0; k < 1 && r; k += Time.unscaledDeltaTime / 0.22f)
+        {
+            float e = EaseOutBack(k);
+            r.anchoredPosition = end + off * (1 - k) * (1 - k);
+            if (off == Vector2.zero) r.localScale = s * Mathf.Lerp(0.85f, 1, e);
+            cg.alpha = k;
+            yield return null;
+        }
+        if (!r) yield break;
+        r.anchoredPosition = end;
+        r.localScale = s;
+        cg.alpha = 1;
+    }
 
     // Mọc lên từ 0, vượt quá một chút rồi về đúng cỡ
     public static void Rise(Transform t, float delay = 0, float dur = 0.55f)
@@ -151,6 +214,9 @@ public class Anim : MonoBehaviour
 // Rê chuột / chạm vào lá bài trên tay: nhô lên và to ra cho dễ đọc. enter ≠ 0: lá mới — bắt đầu lệch enter, nhỏ, rồi bay về chỗ
 public class Hover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
+    // Đã từng chạm màn hình (Client đặt): tắt hiệu ứng rê. Không dùng Input.touchSupported — nhiều laptop / trình duyệt
+    // máy tính cũng báo có cảm ứng → mất hiệu ứng lá nhô lên khi rê chuột
+    public static bool Touched;
     public Vector2 enter;
     Vector2 home;
     bool on, started;
@@ -166,7 +232,7 @@ public class Hover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     }
     public void OnPointerEnter(PointerEventData e)
     {
-        if (Input.touchSupported) return; // điện thoại: chạm xong "chuột" vẫn nằm đó → lá cứ nhô lên mãi
+        if (Touched) return; // điện thoại: chạm xong "chuột" vẫn nằm đó → lá cứ nhô lên mãi
         on = true;
         transform.SetAsLastSibling();
     }

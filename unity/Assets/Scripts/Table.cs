@@ -9,11 +9,21 @@ using UnityEngine.EventSystems;
 // Chưa vào ván thì bàn tự xoay chậm.
 public class Table : MonoBehaviour
 {
-    const float R = 3.9f; // bán kính vòng khu đất
+    const float R = 4.4f, Dist0 = 13f; // bán kính vòng khu đất (tâm khu đất), khoảng cách camera mặc định
     public Camera Cam { get; private set; }
     public readonly List<Vector3> Anchors = new List<Vector3>(); // chỗ đặt nhãn tên từng người (toạ độ thế giới)
-    float yaw, dist = 12.5f, lastX, busyUntil;
-    bool dragging, idle = true;
+    float yaw, dist = Dist0, distTo = Dist0, lastX, busyUntil; // distTo: mức phóng muốn tới (lăn chuột / nút), dist trượt dần theo
+    bool dragging, idle = true, homing; // homing: đang quay về góc nhìn từ chỗ mình ngồi (nút Đặt lại)
+
+    // Nút phóng to / thu nhỏ / đặt lại ở góc dưới phải (Client)
+    public void Zoom(float d) { distTo = Mathf.Clamp(distTo + d, 7, 22); busyUntil = Time.unscaledTime + 1; }
+    public void ResetView()
+    {
+        distTo = Dist0;
+        yaw = Mathf.DeltaAngle(0, yaw); // về −180..180 để quay đường ngắn nhất
+        homing = true;
+        busyUntil = Time.unscaledTime + 1.5f;
+    }
     Vector3 downPos;
     // Soi công trình: rê chuột lên nhà → Hover (Client hiện tên); bấm / chạm (không kéo) → Picked(lá, chủ) — bấm chỗ trống: Picked(null)
     public JToken Hover { get; private set; }
@@ -28,7 +38,7 @@ public class Table : MonoBehaviour
         public Transform root, ground, city, coins, crown, figs;
         public Renderer edge;
         public string size, citySig, crownSig, figSig;
-        public int gold = -1, hand = -1;
+        public int gold = -1, hand = -1, purse = -1; // gold: số xu đang vẽ (tối đa 15); purse: số vàng thật (chữ nổi +/−)
         public bool ready; // đã dựng lần đầu (lần đầu không chạy hiệu ứng)
         public HashSet<int> ids = new HashSet<int>();
     }
@@ -55,6 +65,7 @@ public class Table : MonoBehaviour
         QualitySettings.shadowDistance = 30;
 
         Cam = new GameObject("Camera").AddComponent<Camera>();
+        Anim.Cam = Cam;
         Cam.clearFlags = CameraClearFlags.SolidColor;
         Cam.backgroundColor = Ui.Bg;
         Cam.fieldOfView = 38;
@@ -81,8 +92,8 @@ public class Table : MonoBehaviour
         lamp.cullingMask = ~(1 << EnvLayer); // đèn bàn không chiếu cảnh quanh bàn: đỡ ~40 lượt vẽ thêm trên điện thoại
 
         // Bàn: mặt gỗ, vòng gỗ sáng, nỉ xanh ở giữa, chân bàn (trụ mịn); sàn + cảnh quanh bàn: Surroundings()
-        Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#3e2818"), new Vector3(0, -0.3f, 0), new Vector3(11.4f, 0.3f, 11.4f)));
-        Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#5c3c24"), new Vector3(0, -0.02f, 0), new Vector3(10.8f, 0.03f, 10.8f)));
+        Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#3e2818"), new Vector3(0, -0.3f, 0), new Vector3(12f, 0.3f, 12f)));
+        Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#5c3c24"), new Vector3(0, -0.02f, 0), new Vector3(11.4f, 0.03f, 11.4f)));
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#22392c"), Vector3.zero, new Vector3(3.4f, 0.03f, 3.4f)));
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#3b2616"), new Vector3(0, -2.5f, 0), new Vector3(1.6f, 2.2f, 1.6f)));
         Surroundings();
@@ -235,17 +246,20 @@ public class Table : MonoBehaviour
         // Ai mất xu / bài trong lần đổi này (bị trộm, đổi bài…): xu / bài của người được nhận bay từ chỗ người đó, không thì
         // từ ngân khố / chồng bài. Mất xu mà không ai được (trả tiền xây) → xu bay về ngân khố
         Vector3 goldFrom = BankTop, cardFrom = DeckTop;
+        Vector3? crownFrom = null; // vương miện đổi chủ: bay từ chỗ người giữ cũ
         bool gained = false;
+        // Bề rộng khu đất tính theo mép trong (gần tâm, R − 1.05): 2 khu kề nhau luôn chừa khe ~7° (6–8 người trước đây chạm nhau)
+        float width = Mathf.Min(3.1f, 2 * (R - 1.05f) * Mathf.Tan(Mathf.PI / Mathf.Max(n, 2) - 0.06f));
         for (int i = 0; i < plots.Count; i++)
         {
             var pl = plots[i];
+            if (pl.ready && pl.crown.childCount > 0 && (bool?)players[i]["hasCrown"] != true) crownFrom = pl.crown.GetChild(0).position;
             if (!pl.ready || pl.gold < 0) continue;
             int gold = Mathf.Min(15, (int?)players[i]["gold"] ?? 0);
             if (gold > pl.gold) gained = true;
             else if (gold < pl.gold && pl.coins.childCount > 0) goldFrom = pl.coins.GetChild(pl.coins.childCount - 1).position;
             if (((int?)players[i]["handCount"] ?? 0) < pl.hand) cardFrom = pl.root.position + Vector3.up * 0.3f;
         }
-        float width = Mathf.Min(3.1f, 2 * Mathf.PI * R / Mathf.Max(n, 1) * 0.86f);
         for (int i = 0; i < n; i++)
         {
             float a = (i - me) * Mathf.PI * 2 / n;
@@ -254,14 +268,14 @@ public class Table : MonoBehaviour
             var pl = plots[i];
             pl.root.localPosition = dir * R;
             pl.root.localRotation = Quaternion.LookRotation(-dir);
-            Anchors.Add(dir * 6.3f); // ngoài mép bàn (bán kính 5.7): nhãn tên không đè lên khu đất
+            Anchors.Add(dir * 6.6f); // ngoài mép bàn (bán kính 6): nhãn tên không đè lên khu đất
             var p = players[i];
             Ground(pl, width);
             pl.edge.sharedMaterial = Mat(i == actor ? Ui.Hex("#c9a24a") : Ui.Hex("#6f6a62"));
             City(pl, p["city"] as JArray ?? new JArray(), width, i);
             Coins(pl, (int?)p["gold"] ?? 0, width, goldFrom, !gained);
             Cards(pl, (int?)p["handCount"] ?? 0, cardFrom);
-            CrownPart(pl, (bool?)p["hasCrown"] == true, width);
+            CrownPart(pl, (bool?)p["hasCrown"] == true, width, crownFrom);
             Figures(pl, p["chars"] as JArray ?? new JArray(), g["cast"] as JObject, width);
             pl.ready = true;
         }
@@ -357,6 +371,7 @@ public class Table : MonoBehaviour
             {
                 Anim.Rise(b, fresh * 0.1f);
                 Anim.Puff(b.position + Vector3.up * 0.08f, Ui.Hex("#d8c8a8"), 14, 1.4f, 0.7f, 0.07f, 0.8f);
+                Anim.Float(b.position + Vector3.up * 0.9f, "+" + ((int?)city[j]["cost"] ?? 0), Ui.Cream, 0.3f + fresh * 0.1f); // điểm = giá công trình
                 Sfx.Play("build");
                 fresh++;
             }
@@ -371,6 +386,11 @@ public class Table : MonoBehaviour
 
     void Coins(Plot pl, int gold, float width, Vector3 from, bool toBank)
     {
+        // Chữ nổi +N / −N trên chồng xu theo số vàng thật (chồng xu chỉ vẽ tối đa 15)
+        if (pl.ready && pl.purse >= 0 && gold != pl.purse)
+            Anim.Float(pl.coins.TransformPoint(new Vector3(width / 2 - 0.5f, 0.35f, -0.85f)), (gold > pl.purse ? "+" : "–") + Mathf.Abs(gold - pl.purse),
+                gold > pl.purse ? Ui.GoldHi : Ui.Hex("#ff8a7a"), gold > pl.purse ? 0.35f : 0);
+        pl.purse = gold;
         gold = Mathf.Min(15, gold);
         if (gold == pl.gold) return;
         int before = pl.gold;
@@ -403,7 +423,8 @@ public class Table : MonoBehaviour
         pl.hand = hand;
     }
 
-    void CrownPart(Plot pl, bool on, float width)
+    // Vương miện trên gối nhung, đặt trước khu đất người giữ (phía tâm bàn): đổi chủ thì lật bay vòng cung từ người giữ cũ (from), không thì mọc lên
+    void CrownPart(Plot pl, bool on, float width, Vector3? from)
     {
         string sig = on + "|" + width;
         if (sig == pl.crownSig) return;
@@ -411,11 +432,17 @@ public class Table : MonoBehaviour
         pl.crownSig = sig;
         foreach (Transform c in pl.crown) Destroy(c.gameObject);
         if (!on) return;
-        Crown(pl.crown, new Vector3(-width / 2 + 0.3f, 0.1f, -0.83f));
+        var piv = new GameObject("crown").transform;
+        piv.SetParent(pl.crown, false);
+        // trên mặt gỗ giữa khu đất và tâm bàn (trước mặt người giữ, nhìn từ chỗ ngồi): luôn thấy — mép ngoài thì bị
+        // hàng bài / thanh lượt / nhãn ghế che
+        piv.localPosition = new Vector3(0, 0.01f, 1.4f);
+        Crown(piv);
         if (gained)
         {
-            Anim.Rise(pl.crown, 0, 0.6f);
-            Anim.Puff(pl.crown.TransformPoint(new Vector3(-width / 2 + 0.3f, 0.3f, -0.83f)), Ui.GoldHi, 14, 1f, 1.4f, 0.06f, 0.9f);
+            if (from.HasValue) Anim.Arc(piv, from.Value, 0, 0.8f, 2.2f);
+            else Anim.Rise(piv, 0, 0.6f);
+            Anim.Puff(piv.position + Vector3.up * 0.2f, Ui.GoldHi, 14, 1f, 1.4f, 0.06f, 0.9f);
             Sfx.Play("crown");
         }
     }
@@ -454,9 +481,12 @@ public class Table : MonoBehaviour
         // dragging = lúc chạm xuống không nằm trên giao diện: bấm nút trong hộp thoại (hộp đóng ngay) không "xuyên" xuống chọn nhà phía sau
         if (Input.GetMouseButtonUp(0) && dragging && !overUi && !idle && (Input.mousePosition - downPos).sqrMagnitude < 100) Picked?.Invoke(Hover, HoverOwner);
         if (!Input.GetMouseButton(0)) dragging = false;
-        if (dragging) { yaw += (Input.mousePosition.x - lastX) * 0.3f; lastX = Input.mousePosition.x; }
+        if (dragging) { yaw += (Input.mousePosition.x - lastX) * 0.3f; lastX = Input.mousePosition.x; homing = false; }
+        else if (homing) { yaw = Mathf.Lerp(yaw, 0, Time.unscaledDeltaTime * 8); if (Mathf.Abs(yaw) < 0.1f) { yaw = 0; homing = false; } }
         else if (idle) yaw += Time.deltaTime * 5;
-        if (!overUi) dist = Mathf.Clamp(dist - Input.mouseScrollDelta.y * 0.8f, 7, 22);
+        if (!overUi) distTo = Mathf.Clamp(distTo - Input.mouseScrollDelta.y * 0.8f, 7, 22);
+        dist = Mathf.Lerp(dist, distTo, Time.unscaledDeltaTime * 10);
+        if (Mathf.Abs(dist - distTo) > 0.01f || homing) busyUntil = Time.unscaledTime + 0.2f;
         float d = dist * Mathf.Max(1, 0.95f / Cam.aspect) * (Low ? 1.2f : 1); // màn dọc: lùi xa theo độ hẹp (điện thoại 390×844 ≈ ×2) để thấy cả khu đất 2 bên
         var rot = Quaternion.Euler(0, yaw, 0);
         Cam.transform.position = rot * (Quaternion.Euler(40, 0, 0) * new Vector3(0, 0, -d)); // 40°: thấy mặt tiền nhà, không chỉ mái
@@ -595,13 +625,26 @@ public class Table : MonoBehaviour
         return t;
     }
 
-    static void Crown(Transform plot, Vector3 at)
+    // Vương miện trên gối nhung (gốc ở đáy gối, rộng ~0,55): gối đỏ có tua vàng 4 góc, vành vàng gắn đá đỏ / xanh,
+    // lòng nhung đỏ, 5 chóp nhọn có ngọc ở đỉnh
+    static void Crown(Transform parent)
     {
-        Part(plot, PrimitiveType.Cylinder, Ui.GoldHi, at + Vector3.up * 0.06f, new Vector3(0.34f, 0.06f, 0.34f));
+        Color gold = Ui.Gold, hi = Ui.GoldHi, velvet = Ui.Hex("#8e1f2a");
+        Part(parent, PrimitiveType.Cube, velvet, new Vector3(0, 0.05f, 0), new Vector3(0.56f, 0.1f, 0.56f));
+        for (int i = 0; i < 4; i++)
+            Part(parent, PrimitiveType.Sphere, hi, new Vector3((i % 2 - 0.5f) * 0.56f, 0.05f, (i / 2 - 0.5f) * 0.56f), Vector3.one * 0.07f);
+        var c = new GameObject("crown").transform;
+        c.SetParent(parent, false);
+        c.localPosition = Vector3.up * 0.1f;
+        Round(Part(c, PrimitiveType.Cylinder, gold, new Vector3(0, 0.08f, 0), new Vector3(0.42f, 0.08f, 0.42f)));
+        Part(c, PrimitiveType.Sphere, velvet, new Vector3(0, 0.16f, 0), new Vector3(0.36f, 0.2f, 0.36f));
         for (int i = 0; i < 5; i++)
         {
-            float a = i * Mathf.PI * 2 / 5;
-            Part(plot, PrimitiveType.Sphere, Ui.Gold, at + new Vector3(Mathf.Cos(a) * 0.15f, 0.17f, Mathf.Sin(a) * 0.15f), Vector3.one * 0.07f);
+            float a = i * Mathf.PI * 2 / 5 + Mathf.PI / 2; // 1 chóp quay ra trước (−z)
+            var d = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a));
+            Cone(c, gold, d * 0.17f + Vector3.up * 0.14f, 0.12f, 0.2f);
+            Part(c, PrimitiveType.Sphere, hi, d * 0.17f + Vector3.up * 0.35f, Vector3.one * 0.06f);
+            Part(c, PrimitiveType.Sphere, i % 2 == 0 ? Ui.Hex("#d23a4a") : Ui.Hex("#3c78d0"), d * 0.215f + Vector3.up * 0.08f, Vector3.one * 0.06f);
         }
     }
 
