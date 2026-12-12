@@ -43,6 +43,10 @@ public class Client : MonoBehaviour
     double chatSeenAt; // mốc tin chat cuối đã đọc (đếm tin mới trên nút Chat)
     RectTransform chatBox; // ô gõ chat: tạo 1 lần, không vẽ lại theo state (đang gõ không mất chữ)
     InputField chatIn;
+    JToken inspect; // công trình đang soi (bấm nhà trên bàn)
+    int inspectOwner;
+    RectTransform tip; // tên công trình khi rê chuột lên nhà (máy tính)
+    Text tipText;
 
     float W => ((RectTransform)canvas.transform).rect.width;
 
@@ -51,6 +55,7 @@ public class Client : MonoBehaviour
         Application.runInBackground = true;
         Ui.Init();
         table = new GameObject("Table").AddComponent<Table>();
+        Table.Picked = (card, owner) => { inspect = card; inspectOwner = owner; Render(); }; // bấm chỗ trống: đóng
         canvas = Ui.MakeCanvas();
         nick = PlayerPrefs.GetString("citadels-name", "");
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -81,7 +86,29 @@ public class Client : MonoBehaviour
             var s = table.Cam.WorldToScreenPoint(table.Anchors[pi]);
             label.gameObject.SetActive(s.z > 0);
             // canvas Overlay: position = pixel trên màn; chừa thanh trên và hàng bài + khu của mình ở dưới
-            label.position = new Vector3(Mathf.Clamp(s.x, 110 * k, Screen.width - 110 * k), Mathf.Clamp(s.y, 345 * k, Screen.height - 130 * k), 0);
+            label.position = new Vector3(Mathf.Clamp(s.x, 100 * k, Screen.width - 100 * k), Mathf.Clamp(s.y, 200 * k, Screen.height - 80 * k), 0);
+        }
+        // Rê chuột lên nhà (máy tính, không có cảm ứng): hộp nhỏ ghi tên · giá · chủ, đi theo chuột
+        var hv = Input.touchSupported || game == null ? null : table.Hover;
+        if (hv != null && !tip)
+        {
+            tip = Ui.Box(canvas.transform, new Color(0.07f, 0.05f, 0.04f, 0.92f));
+            tip.anchorMin = tip.anchorMax = Vector2.zero;
+            tip.pivot = new Vector2(0, 0);
+            tipText = Ui.Label(tip, "", 14, Ui.Cream, false, TextAnchor.MiddleLeft);
+            tipText.rectTransform.Fill(10, 4, 10, 4);
+            tipText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        }
+        if (tip)
+        {
+            tip.gameObject.SetActive(hv != null);
+            if (hv != null)
+            {
+                tipText.text = $"<b>{Name(hv)}</b> · {hv["cost"]} {T("vàng", "gold")} · {PName(table.HoverOwner)}";
+                tip.sizeDelta = new Vector2(tipText.preferredWidth + 22, 30);
+                tip.position = Input.mousePosition + new Vector3(16, 12) * k;
+                tip.SetAsLastSibling();
+            }
         }
     }
 
@@ -219,6 +246,8 @@ public class Client : MonoBehaviour
         else if (game == null) Lobby();
         else Play();
         if (sheet != "rules" && (roomInfo == null || (game == null && sheet != "chat"))) sheet = null; // nhật ký / thành phố chỉ có khi đang chơi
+        if (game == null) inspect = null;
+        if (inspect != null) Inspect();
         if (sheet != null) Sheet();
         TopBar();
         var box = Ui.Box(root, new Color(0.5f, 0.12f, 0.08f, 0.95f)).At(0.5f, 1, 0, -74, 520, 44);
@@ -295,6 +324,20 @@ public class Client : MonoBehaviour
     }
 
     void Toggle(string s) { sheet = sheet == s ? null : s; Render(); }
+
+    // Soi 1 công trình (bấm nhà trên bàn): lá bài đầy đủ mô tả + chủ + nút xem cả thành phố
+    void Inspect()
+    {
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 50, 280, 340);
+        Ui.Label(p, T("Công trình của ", "District of ") + PName(inspectOwner), 17, Ui.GoldHi, true).rectTransform.At(0.5f, 1, 0, -10, 260, 30);
+        string beauty = inspect["beauty"] != null && inspect["beauty"].Type != JTokenType.Null ? T(" · trang trí +1", " · beautified +1") : "";
+        Ui.Card(p, Name(inspect), (int?)inspect["cost"] ?? 0, (string)inspect["color"], Desc(inspect) + beauty, null, ArtOf(inspect), TintOf(inspect)).At(0.5f, 1, 0, -46, 160, 220);
+        var bar = Ui.Row(p, 10);
+        bar.At(0.5f, 0, 0, 14, 250, 40);
+        int owner = inspectOwner;
+        Ui.Btn(bar, T("Xem cả thành phố", "Whole city"), () => { inspect = null; sheet = "city" + owner; Render(); }, Ui.Gold, Ui.Ink, 14).Size(150, 38);
+        Ui.Btn(bar, T("Đóng", "Close"), () => { inspect = null; Render(); }, Ui.FieldBg, Ui.Cream, 14).Size(80, 38);
+    }
 
     // Ô gõ chat nằm ngoài root nên không bị dựng lại mỗi lần đổi state
     void ChatBox()
@@ -464,13 +507,23 @@ public class Client : MonoBehaviour
         else if (mine) TurnBar(turn);
     }
 
+    // Nhãn ghế người khác (ngoài mép bàn): nhỏ, mờ; tới lượt người đó thì sáng, to hơn, viền vàng. Bấm: xem thành phố
     RectTransform Seat(JToken p, int i)
     {
         bool acting = (int?)game["actor"] == i;
-        var r = Ui.Box(root, acting ? new Color(0.45f, 0.33f, 0.1f, 0.95f) : Ui.Panel).At(0.5f, 0.5f, 0, 0, 200, 64);
+        int badges = (p["chars"] as JArray)?.Count ?? 0;
+        var r = Ui.Box(root, acting ? new Color(0.3f, 0.22f, 0.07f, 0.96f) : Ui.Panel).At(0.5f, 0.5f, 0, 0, 150 + badges * 41, 52);
         r.anchorMin = r.anchorMax = Vector2.zero; // vị trí đặt theo pixel trong LateUpdate
-        Ui.Label(r, $"{Crown(p)}<b>{Esc((string)p["name"])}</b> {Chars(p)}\n{Stats(p)}", 13, Ui.Cream).rectTransform.Fill(8, 4, 8, 4);
-        r.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + i; Render(); }); // bấm ghế: xem thành phố người đó
+        PlayerInfo(r, p, 0.75f);
+        if (acting)
+        {
+            var o = r.gameObject.AddComponent<Outline>();
+            o.effectColor = Ui.GoldHi;
+            o.effectDistance = new Vector2(2, -2);
+            r.localScale = Vector3.one * 1.1f;
+        }
+        else r.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
+        r.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + i; Render(); });
         return r;
     }
 
@@ -482,20 +535,28 @@ public class Client : MonoBehaviour
     {
         var d = Ui.Box(root, Ui.Panel).At(0, 0, 14, 12, DockW, 70);
         d.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + me; Render(); });
-        float x = 12;
+        PlayerInfo(d, p, 1);
+    }
+
+    // Thông tin 1 người trong khung box: (vương miện +) tên ở trên, icon vàng / bài / công trình ở dưới,
+    // huy hiệu nhân vật (của mình: mọi nhân vật; người khác: nhân vật đã lộ diện) bên phải. s = tỉ lệ cỡ
+    void PlayerInfo(RectTransform box, JToken p, float s)
+    {
+        var ranks = (p["chars"] as JArray ?? new JArray()).Select(r => (int)r).ToList();
+        float x = 12 * s, badge = 50 * s, right = ranks.Count * (badge + 4 * s) + 8 * s;
         if ((bool?)p["hasCrown"] == true)
         {
-            var crown = Ui.Rect(d, "crown").At(0, 1, x, -9, 20, 20).gameObject.AddComponent<RawImage>();
+            var crown = Ui.Rect(box, "crown").At(0, 1, x, -9 * s, 20 * s, 20 * s).gameObject.AddComponent<RawImage>();
             crown.texture = Icon("king");
             crown.color = Ui.GoldHi;
             crown.raycastTarget = false;
-            x += 24;
+            x += 24 * s;
         }
-        var nm = Ui.Label(d, Esc((string)p["name"]), 15, Ui.Cream, true, TextAnchor.MiddleLeft);
-        nm.rectTransform.At(0, 1, x, -6, 150 - x, 26);
-        nm.horizontalOverflow = HorizontalWrapMode.Overflow;
-        var stats = Ui.Row(d, 4);
-        stats.At(0, 0, 10, 8, 170, 26);
+        var nm = Ui.Label(box, Esc((string)p["name"]), Mathf.RoundToInt(15 * s + 1), Ui.Cream, true, TextAnchor.MiddleLeft);
+        nm.rectTransform.At(0, 1, x, -6 * s, box.sizeDelta.x - x - right, 26 * s);
+        nm.verticalOverflow = VerticalWrapMode.Truncate;
+        var stats = Ui.Row(box, 4 * s);
+        stats.At(0, 0, 10 * s, 7 * s, 170 * s, 26 * s);
         stats.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
         void Stat(string icon, Color c, string text, float w)
         {
@@ -503,18 +564,16 @@ public class Client : MonoBehaviour
             ri.texture = Icon(icon);
             ri.color = c;
             ri.raycastTarget = false;
-            ri.Size(18, 18);
-            Ui.Label(stats, text, 15, Ui.Cream, true, TextAnchor.MiddleLeft).Size(w, 24);
+            ri.Size(18 * s, 18 * s);
+            Ui.Label(stats, text, Mathf.RoundToInt(15 * s + 1), Ui.Cream, true, TextAnchor.MiddleLeft).Size(w * s, 24 * s);
         }
         Stat("ui-gold", Ui.Gold, $"{p["gold"]}", 26);
         Stat("ui-cards", Ui.Cream, $"{p["handCount"]}", 22);
         Stat("ui-city", Ui.Cream, $"{p["citySize"]}/{game["target"]}", 40);
-        // Huy hiệu nhân vật của mình (2–3 người chơi có 2 nhân vật)
-        var ranks = (p["chars"] as JArray ?? new JArray()).Select(r => (int)r).ToList();
         for (int i = 0; i < ranks.Count; i++)
         {
             string key = (string)(game["cast"]?[ranks[i].ToString()] as JObject)?["key"];
-            Ui.Badge(d, 50, Table.Robe(ranks[i]), Icon(key)).At(1, 0.5f, -8 - i * 54, 0, 50, 50);
+            Ui.Badge(box, badge, Table.Robe(ranks[i]), Icon(key)).At(1, 0.5f, -8 * s - i * (badge + 4 * s), 0, badge, badge);
         }
     }
 

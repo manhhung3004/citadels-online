@@ -39,9 +39,16 @@ public static class CitadelsBuild
     }
 
     [MenuItem("Citadels/Build WebGL → public")]
-    public static void Build()
+    public static void Build() => Build(true);
+
+    // Build nhanh khi đang làm: bỏ LTO (link nhanh hơn nhiều, WASM to hơn chút) — bản phát hành dùng Build()
+    [MenuItem("Citadels/Build WebGL nhanh (không LTO)")]
+    public static void BuildFast() => Build(false);
+
+    static void Build(bool lto)
     {
         Apply(); // chạy -batchmode thì delayCall có thể chưa kịp chạy
+        if (!lto) UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSize;
         const string scene = "Assets/Main.unity";
         if (!File.Exists(scene))
         {

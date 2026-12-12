@@ -222,7 +222,11 @@ public static class Ui
         band.pivot = new Vector2(0.5f, 1);
         band.sizeDelta = new Vector2(-10, 46);
         band.anchoredPosition = new Vector2(0, -5);
-        Label(band, name, 15, Color.white, true).rectTransform.Fill(22, 2, 6, 2);
+        var title = Label(band, name, 15, Color.white, true);
+        title.rectTransform.Fill(22, 2, 6, 2);
+        title.resizeTextForBestFit = true; // tên dài (vd. "Trạm giao thương") tự thu chữ cho vừa dải màu
+        title.resizeTextMinSize = 10;
+        title.resizeTextMaxSize = 15;
         if (art)
         {
             var pic = Rect(r, "art");

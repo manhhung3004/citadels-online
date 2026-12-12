@@ -14,6 +14,11 @@ public class Table : MonoBehaviour
     public readonly List<Vector3> Anchors = new List<Vector3>(); // chỗ đặt nhãn tên từng người (toạ độ thế giới)
     float yaw, dist = 12.5f, lastX, busyUntil;
     bool dragging, idle = true;
+    Vector3 downPos;
+    // Soi công trình: rê chuột lên nhà → Hover (Client hiện tên); bấm / chạm (không kéo) → Picked(lá, chủ) — bấm chỗ trống: Picked(null)
+    public JToken Hover { get; private set; }
+    public int HoverOwner { get; private set; } = -1;
+    public static System.Action<JToken, int> Picked;
 
     // 1 khu đất đã dựng: chỉ dựng lại phần thay đổi (nền / công trình / xu / vương miện / tượng nhân vật) để
     // chuyển động của phần mới không bị cắt khi state khác tới
@@ -103,11 +108,11 @@ public class Table : MonoBehaviour
             var pl = plots[i];
             pl.root.localPosition = dir * R;
             pl.root.localRotation = Quaternion.LookRotation(-dir);
-            Anchors.Add(dir * (R + 1.4f) + Vector3.up * 0.3f);
+            Anchors.Add(dir * 6.3f); // ngoài mép bàn (bán kính 5.7): nhãn tên không đè lên khu đất
             var p = players[i];
             Ground(pl, width);
             pl.edge.sharedMaterial = Mat(i == actor ? Ui.Hex("#c9a24a") : Ui.Hex("#6f6a62"));
-            City(pl, p["city"] as JArray ?? new JArray(), width);
+            City(pl, p["city"] as JArray ?? new JArray(), width, i);
             Coins(pl, (int?)p["gold"] ?? 0, width);
             CrownPart(pl, (bool?)p["hasCrown"] == true, width);
             Figures(pl, p["chars"] as JArray ?? new JArray(), g["cast"] as JObject, width);
@@ -159,7 +164,7 @@ public class Table : MonoBehaviour
     }
 
     // Công trình: nhà mới mọc lên kèm bụi; nhà bị phá / bị lấy → khói
-    void City(Plot pl, JArray city, float width)
+    void City(Plot pl, JArray city, float width, int owner)
     {
         string sig = city.ToString(Newtonsoft.Json.Formatting.None);
         if (sig == pl.citySig) return;
@@ -175,6 +180,15 @@ public class Table : MonoBehaviour
             b.SetParent(pl.city, false);
             b.localPosition = new Vector3(-(width - 0.2f) / 2 + cell * (j % cols + 0.5f), 0.095f, j < cols ? 0.38f : -0.32f);
             District(b, city[j], s);
+            // Vùng bấm để soi công trình: ô 1×1 (đơn vị nhà), cao bằng nhà (nhà chỉ xoay quanh trục đứng nên chiều cao đo được ở toạ độ thế giới)
+            float top = 0.5f;
+            foreach (var rd in b.GetComponentsInChildren<Renderer>()) top = Mathf.Max(top, (rd.bounds.max.y - b.position.y) / s);
+            var col = b.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0, top / 2, 0);
+            col.size = new Vector3(1.15f, top, 1.15f);
+            var dt = b.gameObject.AddComponent<DistrictTag>();
+            dt.card = city[j];
+            dt.owner = owner;
             if (pl.ready && !pl.ids.Contains((int)city[j]["id"]))
             {
                 Anim.Rise(b, fresh * 0.1f);
@@ -244,7 +258,14 @@ public class Table : MonoBehaviour
     {
         var es = EventSystem.current;
         bool overUi = es && (Input.touchCount > 0 ? es.IsPointerOverGameObject(Input.GetTouch(0).fingerId) : es.IsPointerOverGameObject());
-        if (Input.GetMouseButtonDown(0)) { dragging = !overUi; lastX = Input.mousePosition.x; }
+        if (Input.GetMouseButtonDown(0)) { dragging = !overUi; lastX = Input.mousePosition.x; downPos = Input.mousePosition; }
+        Hover = null;
+        if (!overUi && !idle && Physics.Raycast(Cam.ScreenPointToRay(Input.mousePosition), out var hit, 100f) && hit.collider.GetComponent<DistrictTag>() is DistrictTag tag)
+        {
+            Hover = tag.card;
+            HoverOwner = tag.owner;
+        }
+        if (Input.GetMouseButtonUp(0) && !overUi && !idle && (Input.mousePosition - downPos).sqrMagnitude < 100) Picked?.Invoke(Hover, HoverOwner);
         if (!Input.GetMouseButton(0)) dragging = false;
         if (dragging) { yaw += (Input.mousePosition.x - lastX) * 0.3f; lastX = Input.mousePosition.x; }
         else if (idle) yaw += Time.deltaTime * 5;
@@ -616,4 +637,11 @@ public class Table : MonoBehaviour
         m.SetFloat("_Glossiness", 0.15f);
         return mats[c] = m;
     }
+}
+
+// Đánh dấu 1 công trình trên bàn (để soi bằng chuột / chạm)
+public class DistrictTag : MonoBehaviour
+{
+    public JToken card;
+    public int owner;
 }

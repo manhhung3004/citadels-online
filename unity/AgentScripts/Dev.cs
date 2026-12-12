@@ -72,6 +72,17 @@ public static class Dev
         return "acts=" + acts;
     }
 
+    // Giả lập bấm vào 1 công trình trên bàn (của người khác nếu có)
+    public static string InspectOne()
+    {
+        var tags = Object.FindObjectsByType<DistrictTag>(FindObjectsSortMode.None);
+        var me = (int?)(typeof(Client).GetField("game", F).GetValue(C) as JObject)?["me"] ?? -1;
+        var tag = tags.FirstOrDefault(x => x.owner != me) ?? tags.FirstOrDefault();
+        if (tag == null) return "no districts";
+        Table.Picked(tag.card, tag.owner);
+        return (string)tag.card["name"];
+    }
+
     public static string Sheet(string s)
     {
         typeof(Client).GetField("sheet", F).SetValue(C, s == "" ? null : s);
