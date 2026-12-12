@@ -43,7 +43,7 @@ Web chơi board game Citadels online nhiều người (2–7), có bot. Server N
 - Server: sự kiện mới thêm vào `HANDLERS` trong `server/room.js` (đã có sẵn bọc lỗi `handle()`, lọc dữ liệu `cleanArg`, giới hạn tần suất `limiter()`/`LIMITS` ở cả 2 host) — không xử lý tin nhắn riêng trong `index.js` hay `cf/worker.js`. Dữ liệu client gửi lên luôn coi là không tin cậy. Sửa logic phòng phải chạy được ở cả 2 host: không dùng API riêng của Node trong `server/room.js`, `game.js`, `bot.js`, `cards.js`.
 - Comment ngắn bằng tiếng Việt, theo mật độ hiện có. Không thêm dependency khi chưa cần.
 - Mô hình 3D: Kenney (CC0, giữ `Assets/Resources/Kenney/License.txt`); font Be Vietnam Pro (SIL OFL, giữ `OFL.txt`); icon lá bài game-icons.net (CC BY 3.0 — giữ dòng ghi công cuối bảng Luật; thêm icon: sửa map trong `scripts/fetch-icons.mjs` rồi chạy trên Windows). Không dùng tranh gốc của board game Citadels (bản quyền).
-- Hiệu ứng / chuyển động mới dùng `Anim` (`Rise`, `Drop`, `Puff`, `Banner`) — gọi `Anim.Keep()` để giữ đủ khung hình trong lúc chạy. Khu đất trong `Table` tách phần (nền / công trình / xu / vương miện / tượng), mỗi phần có chữ ký riêng: chỉ dựng lại phần đổi, hiệu ứng chỉ chạy cho phần mới (không chạy ở lần dựng đầu).
+- Hiệu ứng / chuyển động mới dùng `Anim` (`Rise`, `Arc`, `Fly`, `Puff`, `Banner`) — gọi `Anim.Keep()` để giữ đủ khung hình trong lúc chạy. Khu đất trong `Table` tách phần (nền / công trình / xu / vương miện / tượng), mỗi phần có chữ ký riêng: chỉ dựng lại phần đổi, hiệu ứng chỉ chạy cho phần mới (không chạy ở lần dựng đầu).
 
 ## Quy trình phát triển (SDLC)
 

@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Tính năng — hoạt ảnh trên bàn, avatar, hộp xác nhận
+- Giữa bàn có ngân khố (chồng xu) và chồng bài úp (cao theo số lá còn lại). Xu mới lật bay vòng cung từ ngân khố về chồng xu; bị trộm thì xu bay từ chồng xu người mất; trả tiền xây thì xu bay về ngân khố. Rút bài: lá úp bay từ chồng bài tới khu đất; lá mới bay vào tay.
+- Chữ thông báo nhân vật được gọi có huy hiệu nhân vật.
+- Trang đầu và phòng chờ: bàn bày sẵn vòng nhà đủ màu xen 8 tượng nhân vật.
+- Avatar: chọn 1 trong 8 nhân vật ở trang đầu (nhớ cho lần sau), hiện ở phòng chờ, nhãn ghế và ô thông tin của mình.
+- Hỏi lại trước khi Rời bàn (đang chơi: báo bot sẽ chơi thay) và khi Kết thúc lượt mà còn quyền chưa dùng (còn xây được, chưa thu thuế, chưa dùng kỹ năng / Phòng thí nghiệm / Lò rèn).
+- Nhãn ghế người khác nhỏ, mờ, ngoài mép bàn, sáng lên khi tới lượt; rê / bấm nhà trên bàn để soi công trình.
+
 ### Tính năng — bản Unity bù đủ lối chơi + hiệu ứng, tượng nhân vật, icon
 - Đủ kỹ năng nhân vật bằng cửa sổ chọn nhiều bước (Thẩm phán, Kẻ tống tiền, Gián điệp, Pháp sư, Thầy phép, Nhà tiên tri, Tu viện trưởng, Nhà hàng hải, Học giả, Lãnh chúa, Thống chế, Nhà ngoại giao, Nghệ sĩ…), Phòng thí nghiệm, Lò rèn, thuế chọn vàng / bài.
 - Chat (đếm tin mới), nhật ký, xem thành phố từng người (bấm ghế / ô của mình), bảng luật chơi; phòng chờ có tuỳ chọn (mục tiêu 7/8, nhân vật ngẫu nhiên / tự chọn / Luật rừng, tốc độ bot) và mời ra.

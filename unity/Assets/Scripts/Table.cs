@@ -27,7 +27,7 @@ public class Table : MonoBehaviour
         public Transform root, ground, city, coins, crown, figs;
         public Renderer edge;
         public string size, citySig, crownSig, figSig;
-        public int gold = -1;
+        public int gold = -1, hand = -1;
         public bool ready; // đã dựng lần đầu (lần đầu không chạy hiệu ứng)
         public HashSet<int> ids = new HashSet<int>();
     }
@@ -35,6 +35,7 @@ public class Table : MonoBehaviour
     readonly List<Plot> plots = new List<Plot>();
     Transform center; // tượng nhân vật đang được gọi, đứng giữa bàn
     string centerKey;
+    Transform bank, deck, deckTop, showcase; // ngân khố, chồng bài úp (xu / bài bay ra từ đây), bàn bày sẵn khi chưa vào ván
     static readonly List<Transform> spinners = new List<Transform>(); // cánh cối xay gió / bánh xe nước
     static Material baseMat;
     static Mesh smooth;
@@ -83,6 +84,77 @@ public class Table : MonoBehaviour
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#22392c"), Vector3.zero, new Vector3(3.4f, 0.03f, 3.4f)));
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#3b2616"), new Vector3(0, -2.5f, 0), new Vector3(1.6f, 2.2f, 1.6f)));
         Part(transform, PrimitiveType.Plane, Ui.Hex("#151a26"), new Vector3(0, -4.6f, 0), new Vector3(6, 1, 6));
+
+        // Ngân khố: mấy chồng xu trên nỉ; chồng bài úp ở phía đối diện (cao theo số lá còn lại)
+        bank = new GameObject("bank").transform;
+        bank.SetParent(transform, false);
+        bank.localPosition = new Vector3(-1.05f, 0.015f, 0.55f);
+        int[] stacks = { 7, 5, 4, 6, 3 };
+        for (int i = 0; i < stacks.Length; i++)
+            for (int j = 0; j < stacks[i]; j++)
+            {
+                var at = i == 0 ? Vector3.zero : new Vector3(Mathf.Cos(i * 1.6f), 0, Mathf.Sin(i * 1.6f)) * 0.24f;
+                Part(bank, PrimitiveType.Cylinder, j % 2 == 0 ? Ui.Gold : Ui.GoldHi, at + Vector3.up * (0.02f + j * 0.045f), new Vector3(0.22f, 0.02f, 0.22f));
+            }
+        deck = new GameObject("deck").transform;
+        deck.SetParent(transform, false);
+        deck.localPosition = new Vector3(1.05f, 0.015f, 0.55f);
+        deck.localRotation = Quaternion.Euler(0, 20, 0);
+        Part(deck, PrimitiveType.Cube, Ui.Hex("#e8dcc0"), Vector3.zero, Vector3.one); // mép giấy, cao theo số lá: Deck()
+        deckTop = new GameObject("top").transform;
+        deckTop.SetParent(deck, false);
+        Part(deckTop, PrimitiveType.Cube, CardBack, new Vector3(0, 0.005f, 0), new Vector3(0.44f, 0.01f, 0.62f));
+        Part(deckTop, PrimitiveType.Cube, Ui.Gold, new Vector3(0, 0.011f, 0), new Vector3(0.14f, 0.004f, 0.14f), Quaternion.Euler(0, 45, 0));
+        Deck(60);
+        Showcase(true); // trang đầu chưa có state nào: Sync chưa chạy
+    }
+
+    static readonly Color CardBack = new Color(0.478f, 0.125f, 0.125f); // #7a2020
+    Vector3 BankTop => bank.position + Vector3.up * 0.35f;
+    Vector3 DeckTop => deckTop.position + Vector3.up * 0.05f;
+
+    void Deck(int n)
+    {
+        float h = 0.02f + Mathf.Min(n, 80) * 0.004f;
+        var pile = deck.GetChild(0);
+        pile.localScale = new Vector3(0.42f, h, 0.6f);
+        pile.localPosition = Vector3.up * h / 2;
+        deckTop.localPosition = Vector3.up * h;
+    }
+
+    // Lá bài úp / xu tạm (bay xong thì tự huỷ)
+    static Transform Temp(bool card) => card
+        ? Part(null, PrimitiveType.Cube, CardBack, Vector3.zero, new Vector3(0.3f, 0.012f, 0.42f)).transform
+        : Part(null, PrimitiveType.Cylinder, Ui.Gold, Vector3.zero, new Vector3(0.22f, 0.02f, 0.22f)).transform;
+
+    // Chưa vào ván (trang đầu, phòng chờ): 1 vòng công trình đủ màu xen 8 tượng nhân vật quanh bàn cho có hình
+    void Showcase(bool on)
+    {
+        if (on == (showcase != null)) return;
+        if (!on) { Destroy(showcase.gameObject); showcase = null; return; }
+        showcase = new GameObject("showcase").transform;
+        showcase.SetParent(transform, false);
+        string[] chars = { "assassin", "thief", "magician", "king", "bishop", "merchant", "architect", "warlord" };
+        string[] colors = { "yellow", "blue", "green", "red", "purple", "blue", "yellow", "purple" };
+        for (int i = 0; i < 16; i++)
+        {
+            float a = i * Mathf.PI * 2 / 16;
+            var dir = new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a));
+            if (i % 2 == 0)
+            {
+                var b = new GameObject("district").transform;
+                b.SetParent(showcase, false);
+                b.localPosition = dir * 4.2f;
+                b.localRotation = Quaternion.LookRotation(-dir);
+                District(b, new JObject { ["color"] = colors[i / 2], ["cost"] = 2 + i % 3 * 2, ["key"] = "showcase" + i, ["id"] = i }, 0.8f);
+            }
+            else
+            {
+                var f = Figure(showcase, chars[i / 2], i / 2 + 1, 0.75f);
+                f.localPosition = dir * 4.3f;
+                f.localRotation = Quaternion.LookRotation(-dir);
+            }
+        }
     }
 
     // Vẽ lại theo trạng thái ván (null = chưa vào ván); chỉ dựng lại khu đất nào có thay đổi
@@ -99,6 +171,21 @@ public class Table : MonoBehaviour
             plots.Clear();
         }
         Anchors.Clear();
+        Showcase(g == null);
+        if (g != null) Deck((int?)g["deckCount"] ?? 0);
+        // Ai mất xu / bài trong lần đổi này (bị trộm, đổi bài…): xu / bài của người được nhận bay từ chỗ người đó, không thì
+        // từ ngân khố / chồng bài. Mất xu mà không ai được (trả tiền xây) → xu bay về ngân khố
+        Vector3 goldFrom = BankTop, cardFrom = DeckTop;
+        bool gained = false;
+        for (int i = 0; i < plots.Count; i++)
+        {
+            var pl = plots[i];
+            if (!pl.ready || pl.gold < 0) continue;
+            int gold = Mathf.Min(15, (int?)players[i]["gold"] ?? 0);
+            if (gold > pl.gold) gained = true;
+            else if (gold < pl.gold && pl.coins.childCount > 0) goldFrom = pl.coins.GetChild(pl.coins.childCount - 1).position;
+            if (((int?)players[i]["handCount"] ?? 0) < pl.hand) cardFrom = pl.root.position + Vector3.up * 0.3f;
+        }
         float width = Mathf.Min(3.1f, 2 * Mathf.PI * R / Mathf.Max(n, 1) * 0.86f);
         for (int i = 0; i < n; i++)
         {
@@ -113,7 +200,8 @@ public class Table : MonoBehaviour
             Ground(pl, width);
             pl.edge.sharedMaterial = Mat(i == actor ? Ui.Hex("#c9a24a") : Ui.Hex("#6f6a62"));
             City(pl, p["city"] as JArray ?? new JArray(), width, i);
-            Coins(pl, (int?)p["gold"] ?? 0, width);
+            Coins(pl, (int?)p["gold"] ?? 0, width, goldFrom, !gained);
+            Cards(pl, (int?)p["handCount"] ?? 0, cardFrom);
             CrownPart(pl, (bool?)p["hasCrown"] == true, width);
             Figures(pl, p["chars"] as JArray ?? new JArray(), g["cast"] as JObject, width);
             pl.ready = true;
@@ -201,21 +289,33 @@ public class Table : MonoBehaviour
         pl.ids = now;
     }
 
-    // Xu vàng (tối đa 15): xu mới rơi xuống + lấp lánh
-    void Coins(Plot pl, int gold, float width)
+    // Xu vàng (tối đa 15) xếp chồng 5 ở góc khu đất: xu mới lật bay vòng cung từ from về chồng; mất xu mà toBank → bay về ngân khố
+    static Vector3 CoinAt(int j, float width) => new Vector3(width / 2 - 0.22f - (j / 5) * 0.27f, 0.11f + (j % 5) * 0.045f, -0.85f);
+
+    void Coins(Plot pl, int gold, float width, Vector3 from, bool toBank)
     {
         gold = Mathf.Min(15, gold);
         if (gold == pl.gold) return;
         int before = pl.gold;
         pl.gold = gold;
+        bool anim = pl.ready && before >= 0;
+        if (anim && toBank)
+            for (int j = gold; j < before; j++) Anim.Fly(Temp(false), pl.coins.TransformPoint(CoinAt(j, width)), BankTop, (before - 1 - j) * 0.06f);
         foreach (Transform c in pl.coins) Destroy(c.gameObject);
-        Transform top = null;
         for (int j = 0; j < gold; j++)
         {
-            top = Part(pl.coins, PrimitiveType.Cylinder, Ui.Gold, new Vector3(width / 2 - 0.22f - (j / 5) * 0.27f, 0.11f + (j % 5) * 0.045f, -0.85f), new Vector3(0.22f, 0.02f, 0.22f)).transform;
-            if (pl.ready && before >= 0 && j >= before) Anim.Drop(top, (j - before) * 0.07f);
+            var coin = Part(pl.coins, PrimitiveType.Cylinder, Ui.Gold, CoinAt(j, width), new Vector3(0.22f, 0.02f, 0.22f)).transform;
+            if (anim && j >= before) Anim.Arc(coin, from, (j - before) * 0.07f);
         }
-        if (pl.ready && before >= 0 && gold > before && top) Anim.Puff(top.position + Vector3.up * 0.1f, Ui.GoldHi, 8, 0.7f, 1.3f, 0.05f, 0.7f);
+        if (anim && gold > before) Anim.Puff(from, Ui.GoldHi, 8, 0.7f, 1.3f, 0.05f, 0.7f);
+    }
+
+    // Bài trên tay tăng: lá úp bay từ from (chồng bài / người vừa mất bài) tới khu đất
+    void Cards(Plot pl, int hand, Vector3 from)
+    {
+        if (pl.ready && pl.hand >= 0)
+            for (int k = 0; k < Mathf.Min(hand - pl.hand, 4); k++) Anim.Fly(Temp(true), from, pl.root.position + Vector3.up * 0.3f, k * 0.12f);
+        pl.hand = hand;
     }
 
     void CrownPart(Plot pl, bool on, float width)

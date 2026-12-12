@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// Chuyển động & hiệu ứng nhỏ, không cần thư viện: mọc lên có nảy, xu rơi, hạt bụi / khói / lấp lánh
-// (khối nhỏ bay ra rồi nhỏ dần), chữ thông báo lớn giữa màn. Đang có chuyển động thì giữ đủ khung hình (BusyUntil).
+// Chuyển động & hiệu ứng nhỏ, không cần thư viện: mọc lên có nảy, xu / lá bài bay vòng cung, hạt bụi / khói / lấp lánh
+// (khối nhỏ bay ra rồi nhỏ dần), chữ thông báo lớn giữa màn (có huy hiệu nhân vật). Đang có chuyển động thì giữ đủ khung hình (BusyUntil).
 public class Anim : MonoBehaviour
 {
     public static float BusyUntil; // Table đọc để không vẽ thưa khi đang có chuyển động
@@ -36,25 +36,49 @@ public class Anim : MonoBehaviour
         if (t) t.localScale = end;
     }
 
-    // Rơi từ trên xuống, nảy nhẹ khi chạm (xu vàng)
-    public static void Drop(Transform t, float delay = 0)
+    // Bay theo đường vòng cung từ fromWorld về đúng chỗ hiện tại của t (xu từ ngân khố về chồng xu…)
+    public static void Arc(Transform t, Vector3 fromWorld, float delay = 0, float dur = 0.5f, float height = 1.2f)
     {
-        Keep(delay + 0.7f);
-        R.StartCoroutine(DropCo(t, delay));
+        Keep(delay + dur + 0.2f);
+        R.StartCoroutine(ArcCo(t, fromWorld, delay, dur, height));
     }
 
-    static IEnumerator DropCo(Transform t, float delay)
+    static IEnumerator ArcCo(Transform t, Vector3 from, float delay, float dur, float height)
     {
-        var end = t.localPosition;
-        t.localPosition = end + Vector3.up * 0.9f;
-        if (delay > 0) yield return new WaitForSeconds(delay);
-        for (float k = 0; k < 1 && t; k += Time.deltaTime / 0.45f)
+        var endLocal = t.localPosition;
+        var rot = t.localRotation;
+        t.position = from;
+        t.gameObject.SetActive(delay <= 0);
+        if (delay > 0) { yield return new WaitForSeconds(delay); if (!t) yield break; t.gameObject.SetActive(true); }
+        for (float k = 0; k < 1 && t; k += Time.deltaTime / dur)
         {
-            float b = k < 0.7f ? 1 - (k / 0.7f) * (k / 0.7f) : 0.12f * Mathf.Sin((k - 0.7f) / 0.3f * Mathf.PI); // rơi nhanh dần rồi nảy
-            t.localPosition = end + Vector3.up * 0.9f * Mathf.Max(0, b);
+            var to = t.parent ? t.parent.TransformPoint(endLocal) : endLocal;
+            float e = k * k * (3 - 2 * k); // chậm – nhanh – chậm
+            t.position = Vector3.Lerp(from, to, e) + Vector3.up * height * 4 * e * (1 - e);
+            t.localRotation = rot * Quaternion.Euler(720 * e, 0, 0);
             yield return null;
         }
-        if (t) t.localPosition = end;
+        if (!t) yield break;
+        t.localPosition = endLocal;
+        t.localRotation = rot;
+    }
+
+    // Vật tạm t bay vòng cung từ a tới b (toạ độ thế giới) rồi thu nhỏ, biến mất: lá bài rút từ chồng bài, xu trả ngân khố
+    public static void Fly(Transform t, Vector3 a, Vector3 b, float delay = 0)
+    {
+        var holder = new GameObject("fly").transform;
+        holder.position = b;
+        t.SetParent(holder, false);
+        t.localPosition = Vector3.zero;
+        Keep(delay + 0.8f);
+        R.StartCoroutine(FlyToCo(holder, t, a, delay));
+    }
+
+    static IEnumerator FlyToCo(Transform holder, Transform t, Vector3 a, float delay)
+    {
+        yield return ArcCo(t, a, delay, 0.5f, 1.4f);
+        for (float k = 0; k < 1 && t; k += Time.deltaTime / 0.15f) { t.localScale *= 0.8f; yield return null; }
+        if (holder) Destroy(holder.gameObject);
     }
 
     // Hạt: n khối nhỏ bay ra từ điểm at (toạ độ thế giới), quay, nhỏ dần rồi biến mất
@@ -89,7 +113,7 @@ public class Anim : MonoBehaviour
 
     // Chữ thông báo lớn giữa màn (vòng mới, nhân vật được gọi, kết thúc ván): bật ra, đứng, mờ dần.
     // Canvas lồng có sortingOrder cao → luôn nằm trên giao diện dù giao diện vẽ lại.
-    public static void Banner(Canvas canvas, string text, string sub, Color col)
+    public static void Banner(Canvas canvas, string text, string sub, Color col, Texture icon = null, Color? badge = null)
     {
         if (banner) Destroy(banner.gameObject);
         banner = Ui.Rect(canvas.transform, "banner").At(0.5f, 0.5f, 0, 90, 700, 130);
@@ -100,8 +124,10 @@ public class Anim : MonoBehaviour
         cg.blocksRaycasts = false;
         var bg = Ui.Box(banner, new Color(0.07f, 0.05f, 0.04f, 0.88f)).Fill();
         bg.gameObject.AddComponent<Outline>().effectColor = new Color(col.r, col.g, col.b, 0.6f);
-        Ui.Label(bg, text, 42, col, true).rectTransform.Fill(12, sub == null ? 8 : 44, 12, 8);
-        if (sub != null) Ui.Label(bg, sub, 20, Ui.Cream).rectTransform.Fill(12, 10, 12, 82);
+        float left = 12;
+        if (icon) { Ui.Badge(bg, 104, badge ?? Ui.Gold, icon).At(0, 0.5f, 14, 0, 104, 104); left = 130; } // huy hiệu nhân vật
+        Ui.Label(bg, text, 42, col, true).rectTransform.Fill(left, sub == null ? 8 : 44, 12, 8);
+        if (sub != null) Ui.Label(bg, sub, 20, Ui.Cream).rectTransform.Fill(left, 10, 12, 82);
         Keep(2f);
         R.StartCoroutine(BannerCo(banner, cg));
     }
@@ -118,13 +144,22 @@ public class Anim : MonoBehaviour
     }
 }
 
-// Rê chuột / chạm vào lá bài trên tay: nhô lên và to ra cho dễ đọc
+// Rê chuột / chạm vào lá bài trên tay: nhô lên và to ra cho dễ đọc. enter ≠ 0: lá mới — bắt đầu lệch enter, nhỏ, rồi bay về chỗ
 public class Hover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
+    public Vector2 enter;
     Vector2 home;
     bool on, started;
 
-    void Start() { home = ((RectTransform)transform).anchoredPosition; started = true; }
+    void Start()
+    {
+        var r = (RectTransform)transform;
+        home = r.anchoredPosition;
+        started = true;
+        if (enter == Vector2.zero) return;
+        r.anchoredPosition = home + enter;
+        r.localScale = Vector3.one * 0.6f;
+    }
     public void OnPointerEnter(PointerEventData e) { on = true; transform.SetAsLastSibling(); }
     public void OnPointerExit(PointerEventData e) => on = false;
 
