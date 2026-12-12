@@ -116,7 +116,7 @@ public class Anim : MonoBehaviour
     public static void Banner(Canvas canvas, string text, string sub, Color col, Texture icon = null, Color? badge = null)
     {
         if (banner) Destroy(banner.gameObject);
-        banner = Ui.Rect(canvas.transform, "banner").At(0.5f, 0.5f, 0, 90, 700, 130);
+        banner = Ui.Rect(canvas.transform, "banner").At(0.5f, 0.5f, 0, 90, Mathf.Min(700, ((RectTransform)canvas.transform).rect.width - 16), 130);
         var cv = banner.gameObject.AddComponent<Canvas>();
         cv.overrideSorting = true;
         cv.sortingOrder = 20;
@@ -126,7 +126,11 @@ public class Anim : MonoBehaviour
         bg.gameObject.AddComponent<Outline>().effectColor = new Color(col.r, col.g, col.b, 0.6f);
         float left = 12;
         if (icon) { Ui.Badge(bg, 104, badge ?? Ui.Gold, icon).At(0, 0.5f, 14, 0, 104, 104); left = 130; } // huy hiệu nhân vật
-        Ui.Label(bg, text, 42, col, true).rectTransform.Fill(left, sub == null ? 8 : 44, 12, 8);
+        var title = Ui.Label(bg, text, 42, col, true);
+        title.rectTransform.Fill(left, sub == null ? 8 : 44, 12, 8);
+        title.resizeTextForBestFit = true; // màn dọc nhỏ: tên nhân vật dài tự thu chữ
+        title.resizeTextMinSize = 20;
+        title.resizeTextMaxSize = 42;
         if (sub != null) Ui.Label(bg, sub, 20, Ui.Cream).rectTransform.Fill(left, 10, 12, 82);
         Keep(2f);
         R.StartCoroutine(BannerCo(banner, cg));

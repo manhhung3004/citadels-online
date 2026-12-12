@@ -19,6 +19,7 @@ public class Table : MonoBehaviour
     public JToken Hover { get; private set; }
     public int HoverOwner { get; private set; } = -1;
     public static System.Action<JToken, int> Picked;
+    public static bool Low; // màn ngang thấp (điện thoại xoay ngang): hàng bài + thanh lượt chiếm nửa dưới → lùi xa, đẩy bàn lên
 
     // 1 khu đất đã dựng: chỉ dựng lại phần thay đổi (nền / công trình / xu / vương miện / tượng nhân vật) để
     // chuyển động của phần mới không bị cắt khi state khác tới
@@ -456,10 +457,10 @@ public class Table : MonoBehaviour
         if (dragging) { yaw += (Input.mousePosition.x - lastX) * 0.3f; lastX = Input.mousePosition.x; }
         else if (idle) yaw += Time.deltaTime * 5;
         if (!overUi) dist = Mathf.Clamp(dist - Input.mouseScrollDelta.y * 0.8f, 7, 22);
-        float d = dist * Mathf.Max(1, 0.95f / Cam.aspect); // màn dọc: lùi xa theo độ hẹp (điện thoại 390×844 ≈ ×2) để thấy cả khu đất 2 bên
+        float d = dist * Mathf.Max(1, 0.95f / Cam.aspect) * (Low ? 1.2f : 1); // màn dọc: lùi xa theo độ hẹp (điện thoại 390×844 ≈ ×2) để thấy cả khu đất 2 bên
         var rot = Quaternion.Euler(0, yaw, 0);
         Cam.transform.position = rot * (Quaternion.Euler(40, 0, 0) * new Vector3(0, 0, -d)); // 40°: thấy mặt tiền nhà, không chỉ mái
-        Cam.transform.LookAt(rot * new Vector3(0, 0, -2.6f)); // nhìn lệch về phía mình để khu đất của mình không bị hàng bài che
+        Cam.transform.LookAt(rot * new Vector3(0, 0, Low ? -4.2f : -2.6f)); // nhìn lệch về phía mình để khu đất của mình không bị hàng bài che
         spinners.RemoveAll(t => !t);
         foreach (var t in spinners) t.Rotate(Time.deltaTime * 40, 0, 0, Space.Self);
         if (center) center.Rotate(0, Time.deltaTime * 18, 0); // tượng giữa bàn xoay chậm

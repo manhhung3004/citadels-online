@@ -247,6 +247,9 @@ public static class Ui
         var d = Label(r, desc, 11, Ink, false, TextAnchor.UpperCenter);
         d.rectTransform.Fill(8, 6, 8, art ? 118 : 58);
         d.verticalOverflow = VerticalWrapMode.Truncate;
+        d.resizeTextForBestFit = true; // mô tả dài (Nhà ngoại giao, Hoàng đế…) thu chữ cho đủ thay vì bị cắt
+        d.resizeTextMinSize = 8;
+        d.resizeTextMaxSize = 11;
         var coin = Rect(r, "coin").At(0, 1, -6, 6, 32, 32);
         var ci = coin.gameObject.AddComponent<Image>();
         ci.sprite = circle;

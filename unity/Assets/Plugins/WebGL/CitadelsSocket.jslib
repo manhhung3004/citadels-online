@@ -31,5 +31,10 @@ mergeInto(LibraryManager.library, {
     var p = _malloc(n); // C# nhận string và tự giải phóng
     stringToUTF8(s, p, n);
     return p;
+  },
+
+  // Tỉ lệ pixel thật / px CSS của canvas (template giới hạn 2): Screen.width / tỉ lệ này = bề ngang màn theo px CSS
+  CitadelsDpr: function () {
+    return Math.min(window.devicePixelRatio || 1, 2);
   }
 });

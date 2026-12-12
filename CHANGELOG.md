@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Tính năng — bố cục riêng cho điện thoại
+- Màn nhỏ (cạnh ngắn < 560 px): giao diện to ~1,6 lần — nút cao ~40 px, chữ to hơn; xoay máy thì tự xếp lại.
+- Màn dọc: thanh trên chỉ còn đồng hồ, Chat và nút Menu (Nhật ký, Luật, ngôn ngữ, âm thanh, Rời); ô thông tin của mình lên trên; hàng bài dùng hết bề ngang; thanh lượt 2 cột, nút Kết thúc lượt luôn ở góc phải; nhãn ghế nhỏ hơn.
+- Màn ngang thấp: hàng bài nhỏ lại, camera lùi xa và đẩy bàn lên để thấy khu đất của mình.
+- Trang đầu, phòng chờ, hộp xác nhận, kết quả, chữ thông báo lớn co theo bề ngang màn; cửa sổ chọn (nhân vật, giữ lá…) tự thu cho vừa; mô tả lá bài tự thu chữ thay vì bị cắt.
+
 ### Tính năng — âm thanh, cảnh quanh bàn, trang trí khu đất, sửa lỗi trên điện thoại
 - Âm thanh tổng hợp bằng code (`Sfx.cs`, không file âm thanh): xu, rút bài, xây, phá nhà, vương miện, vòng mới, tới lượt mình, kết thúc ván, tích tắc 10 giây cuối, bấm nút, lỗi. Nút Tắt âm / Bật âm trên thanh trên (nhớ cho lần sau). Bật lại module Audio của Unity.
 - Quanh bàn: quảng trường lát đá lúc chạng vạng — bục đá, 8 đèn lồng sáng, sạp chợ, cây, dãy nhà sáng đèn ở xa (tĩnh, không thêm nguồn sáng; đèn bàn không chiếu lên cảnh quanh bàn).
