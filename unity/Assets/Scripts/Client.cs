@@ -60,6 +60,11 @@ public class Client : MonoBehaviour
     bool askPop;
     // Biểu cảm nhanh: bảng chọn đang mở; khung để bong bóng bám theo (ô của mình, hàng phòng chờ — dựng lại mỗi lần vẽ)
     bool emotePick;
+    int payCard; // lá đang chọn cách trả (Giàn giáo / Nghĩa trang / Hang trộm)
+    // Link mời: mã phòng đọc từ ?room= lúc mở trang (đọc 1 lần rồi xoá khỏi thanh địa chỉ); khung mời trong phòng chờ + mã QR
+    string invited, qrFor;
+    bool inviteOpen;
+    Texture2D qrTex;
     RectTransform dock;
     readonly Dictionary<string, RectTransform> memberRows = new Dictionary<string, RectTransform>();
     static readonly Vector3[] corners = new Vector3[4];
@@ -102,12 +107,15 @@ public class Client : MonoBehaviour
         nick = PlayerPrefs.GetString("citadels-name", "");
         avatar = PlayerPrefs.GetString("citadels-avatar", AVATARS[UnityEngine.Random.Range(0, AVATARS.Length)]);
         En = PlayerPrefs.GetInt("citadels-en", 0) == 1;
+        invited = Invite.RoomFromUrl();
+        Invite.ClearUrl();
 #if UNITY_WEBGL && !UNITY_EDITOR
         var u = new Uri(Application.absoluteURL); // bản build nằm ở /unity/ của chính server game
         server = (u.Scheme == "https" ? "wss://" : "ws://") + u.Authority;
 #else
         server = "ws://localhost:3000";
 #endif
+        if (invited != null && nick != "") { opened = false; Connect(invited, "join"); invited = null; }
         Render();
     }
 
@@ -241,6 +249,7 @@ public class Client : MonoBehaviour
             retryAt = -1;
             sheet = null;
             emotePick = false;
+            inviteOpen = false;
         }
         var left = (int?)roomInfo?["deadlineIn"];
         deadline = left.HasValue ? Time.unscaledTime + left.Value / 1000f : -1;
@@ -527,10 +536,15 @@ public class Client : MonoBehaviour
     void Home()
     {
         float pw = Mathf.Min(420, W - 24), iw = pw - 60, ab = Mathf.Min(40, (iw - 35) / 8); // khung co theo màn; ab = cỡ hình đại diện
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, pw, 476);
+        // Danh sách phòng đang chờ: màn ngang bên phải khung, màn dọc bên dưới; màn thấp thì thu cả 2 cho vừa
+        bool side = W > H;
+        float lw = side ? Mathf.Min(420, W - pw - 36) : pw, fit = Mathf.Min(1, (H - 90) / (side ? 476f : 476 + 12 + RoomList.H));
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, (side ? -(lw + 12) / 2 : 0) * fit, (side ? 0 : (RoomList.H + 12) / 2 - 20) * fit, pw, 476);
+        p.localScale = Vector3.one * fit;
         var col = Ui.Column(p, 14, 28);
         Ui.Label(col, "Citadels", 44, Ui.Gold, true).Size(iw, 60);
-        Ui.Label(col, T("Chọn hình đại diện, đặt tên rồi vào bàn", "Pick an avatar, enter your name, take a seat"), 16, Ui.Muted).Size(iw, 22);
+        Ui.Label(col, invited != null ? T($"Bạn được mời vào phòng {invited} — nhập tên rồi bấm Vào phòng", $"Invited to room {invited} — enter your name, then Join")
+            : T("Chọn hình đại diện, đặt tên rồi vào bàn", "Pick an avatar, enter your name, take a seat"), 16, invited != null ? Ui.GoldHi : Ui.Muted).Size(iw, 22);
         // Hình đại diện: 8 nhân vật gốc; chọn thì sáng + to lên (không vẽ lại cả trang để không mất chữ đang gõ)
         var avs = Ui.Row(col, 5).Size(iw, 44);
         var opts = new List<(RectTransform r, string key)>();
@@ -547,7 +561,7 @@ public class Client : MonoBehaviour
         Mark();
         var nameIn = Ui.TextInput(col, T("Tên của bạn", "Your name"), nick).Size(iw, 48);
         var serverIn = Ui.TextInput(col, "ws://…", server).Size(iw, 48);
-        var codeIn = Ui.TextInput(col, T("Mã phòng (4 ký tự)", "Room code (4 letters)"), "").Size(iw, 48);
+        var codeIn = Ui.TextInput(col, T("Mã phòng (4 ký tự)", "Room code (4 letters)"), invited ?? "").Size(iw, 48);
         var row = Ui.Row(col, 12).Size(iw, 50);
         void Remember()
         {
@@ -568,9 +582,14 @@ public class Client : MonoBehaviour
             if (!CODE_RE.IsMatch(code)) { Toast(T("Mã phòng gồm 4 ký tự", "Room codes have 4 characters")); return; }
             Remember();
             opened = false;
+            invited = null;
             Connect(code, "join");
             Render();
         }, Ui.Cream).Size((iw - 12) / 2, 50);
+        RoomList.Server = server;
+        var lp = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, (side ? (pw + 12) / 2 : 0) * fit, (side ? 0 : -(476 + 12) / 2 - 20) * fit, lw, side ? 476 : RoomList.H);
+        lp.localScale = Vector3.one * fit;
+        RoomList.Build(lp, lw, En, code => { Remember(); opened = false; invited = null; Connect(code, "join"); Render(); });
     }
 
     void Lobby()
@@ -581,7 +600,7 @@ public class Client : MonoBehaviour
         var o = roomInfo["options"] as JObject ?? new JObject();
         bool custom = (string)o["castMode"] == "custom";
         float iw = LobbyW - 50;
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, LobbyW, 150 + members.Count * 40 + 3 * 46 + (custom ? 150 : 0));
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, LobbyW, 150 + members.Count * 40 + 4 * 46 + (custom ? 150 : 0));
         var col = Ui.Column(p, 6, 20);
         Ui.Label(col, T("Mã phòng ", "Room code ") + $"<color=#ffd987><b>{room}</b></color>", 24, Ui.Cream).Size(iw, 40);
         foreach (var m in members)
@@ -602,13 +621,40 @@ public class Client : MonoBehaviour
         OptRow(col, host, T("Nhân vật", "Characters"), "castMode", o["castMode"], (T("Ngẫu nhiên", "Random"), "random"), (T("Tự chọn", "Custom"), "custom"), (T("Luật rừng", "Jungle"), "jungle"));
         if (custom) CastGrid(col, host, o);
         OptRow(col, host, T("Tốc độ bot", "Bot speed"), "botSpeed", o["botSpeed"], (T("Chậm", "Slow"), "slow"), (T("Vừa", "Normal"), "normal"), (T("Nhanh", "Fast"), "fast"));
+        OptRow(col, host, T("Danh sách", "Listing"), "private", o["private"] ?? new JValue(false), (T("Công khai", "Public"), false), (T("Riêng tư", "Private"), true));
         var bar = Ui.Row(col, 12).Size(iw, 48);
         if (host)
         {
-            Ui.Btn(bar, "+ Bot", () => Emit("addBot"), Ui.Cream).Size(120, 46);
-            Ui.Btn(bar, T("Bắt đầu", "Start"), () => Emit("start")).Size(150, 46);
+            Ui.Btn(bar, "+ Bot", () => Emit("addBot"), Ui.Cream).Size((iw - 24) / 3, 46);
+            Ui.Btn(bar, T("Bắt đầu", "Start"), () => Emit("start")).Size((iw - 24) / 3, 46);
+            Ui.Btn(bar, T("Mời bạn", "Invite"), () => { inviteOpen = !inviteOpen; Render(); }, Ui.FieldBg, Ui.Cream).Size((iw - 24) / 3, 46);
         }
-        else Ui.Label(bar, T("Chờ chủ phòng bắt đầu…", "Waiting for the host…"), 16, Ui.Muted).Size(iw - 20, 46);
+        else
+        {
+            Ui.Label(bar, T("Chờ chủ phòng bắt đầu…", "Waiting for the host…"), 16, Ui.Muted).Size(iw - 140, 46);
+            Ui.Btn(bar, T("Mời bạn", "Invite"), () => { inviteOpen = !inviteOpen; Render(); }, Ui.FieldBg, Ui.Cream).Size(110, 46);
+        }
+        if (inviteOpen) InvitePanel();
+    }
+
+    // Khung mời: mã QR (điện thoại quét), link, nút Chép link / Chia sẻ (máy có bảng chia sẻ) / Đóng
+    void InvitePanel()
+    {
+        string link = Invite.Link(room);
+        if (qrFor != link) { if (qrTex) Destroy(qrTex); qrTex = Invite.Qr(link, 4); qrFor = link; }
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, Mathf.Min(360, W - 24), 440);
+        popNow = "invite";
+        if (popShown != popNow) Anim.Pop(p);
+        var col = Ui.Column(p, 10, 18);
+        Ui.Label(col, T("Mời bạn vào phòng", "Invite friends"), 21, Ui.GoldHi, true).Size(300, 30);
+        var qr = Ui.Rect(col, "qr").Size(220, 220).gameObject.AddComponent<RawImage>();
+        qr.texture = qrTex;
+        Ui.Label(col, link, 14, Ui.Cream).Size(320, 22);
+        var row = Ui.Row(col, 10).Size(320, 44);
+        Ui.Btn(row, T("Chép link", "Copy link"), () => Toast(Invite.Copy(link) ? T("Đã chép link", "Link copied") : T("Chạm lần nữa để chép", "Tap again to copy"))).Size(120, 42);
+        if (Invite.CanShare)
+            Ui.Btn(row, T("Chia sẻ", "Share"), () => { if (!Invite.Share("Citadels", T($"Vào phòng {room} chơi Citadels", $"Join room {room} in Citadels"), link)) Toast(T("Chạm lần nữa để chia sẻ", "Tap again to share")); }, Ui.Cream).Size(100, 42);
+        Ui.Btn(row, T("Đóng", "Close"), () => { inviteOpen = false; Render(); }, Ui.FieldBg, Ui.Cream).Size(80, 42);
     }
 
     float LobbyW => Mathf.Min(460, W - 24); // khung phòng chờ (co theo màn dọc nhỏ)
@@ -688,6 +734,7 @@ public class Client : MonoBehaviour
         if (!(ended && Portrait)) ZoomBar(); // màn dọc: bảng điểm che cột nút
         if (ended) Results();
         else if (game["draft"]?["options"] is JArray opts) Picker(opts);
+        else if (game["theater"] is JObject th && (int?)th["pi"] == me) Theater(th);
         else if (mine) TurnBar(turn);
     }
 
@@ -808,9 +855,11 @@ public class Client : MonoBehaviour
         {
             var c = hand[i];
             int cid = (int)c["id"];
-            bool can = mine && costs?[cid.ToString()] is JObject info && info["why"]?.Type == JTokenType.Null;
+            var info = mine ? costs?[cid.ToString()] as JObject : null;
+            bool normal = info?["why"]?.Type == JTokenType.Null, alt = info?["destroy"] is JArray || info?["den"] != null;
+            bool can = normal || alt;
             float off = i - (n - 1) / 2f;
-            var card = Ui.Card(area, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), can ? () => Act("build", "cardId", cid) : (Action)null, ArtOf(c), TintOf(c));
+            var card = Ui.Card(area, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), can ? alt ? () => { payCard = cid; skill = "pay"; picks.Clear(); Render(); } : () => Act("build", "cardId", cid) : (Action)null, ArtOf(c), TintOf(c));
             card.At(0.5f, 0, off * step, -off * off * 1.5f, 112, 160);
             card.localRotation = Quaternion.Euler(0, 0, -off * 2.5f);
             var hv = card.gameObject.AddComponent<Hover>();
@@ -888,6 +937,13 @@ public class Client : MonoBehaviour
             left.Add(T("dùng Phòng thí nghiệm", "use the Laboratory"));
             Ui.Btn(bar, T("Phòng thí nghiệm", "Laboratory"), () => OpenSkill("lab"), Ui.District("purple"), Color.white, 14).Size(140, 48);
         }
+        if (Has(me, "museum") && (bool?)t["museumUsed"] != true && ((JArray)game["hand"]).Count > 0)
+        {
+            left.Add(T("dùng Bảo tàng", "use the Museum"));
+            Ui.Btn(bar, T("Bảo tàng", "Museum"), () => OpenSkill("museum"), Ui.District("purple"), Color.white).Size(110, 48);
+        }
+        if ((game["armory"] as JArray)?.Count > 0)
+            Ui.Btn(bar, T("Kho vũ khí", "Armory"), () => OpenSkill("armory"), Ui.District("purple"), Color.white).Size(110, 48);
         if (Has(me, "smithy") && (bool?)t["smithyUsed"] != true)
         {
             left.Add(T("dùng Lò rèn", "use the Smithy"));
@@ -969,6 +1025,33 @@ public class Client : MonoBehaviour
             case "lab":
                 HandPick(T("Bỏ 1 lá để nhận 2 vàng", "Discard 1 card for 2 gold"), false, null);
                 return;
+            case "museum":
+                HandPick(T("Úp 1 lá dưới Bảo tàng (+1 điểm cuối ván)", "Place 1 card under the Museum (+1 point at the end)"), false, null, "museum");
+                return;
+            case "pay": // Giàn giáo / Nghĩa trang: phá 1 công trình thay vàng; Hang trộm: bỏ lá thay vàng
+                var pc = (game["costs"] as JObject)?[payCard.ToString()] as JObject;
+                if (pc == null) { CloseSkill(); return; }
+                title = T("Trả thế nào?", "How to pay?");
+                if (pc["why"]?.Type == JTokenType.Null) opts.Add((T($"Trả {pc["cost"]} vàng", $"Pay {pc["cost"]} gold"), () => { skill = null; Act("build", "cardId", payCard); }, true));
+                foreach (int did in Ints(pc["destroy"]))
+                    opts.Add((T($"Phá {CityName(me, did)} (miễn phí)", $"Destroy {CityName(me, did)} (free)"), () => UseSkill(new JObject { ["cardId"] = payCard, ["destroyId"] = did }, "build"), false));
+                if (pc["den"] != null) opts.Add((T("Trả bằng lá bài…", "Pay with cards…"), () => { skill = "den"; picks.Clear(); Render(); }, false));
+                break;
+            case "den":
+                var dc = (game["costs"] as JObject)?[payCard.ToString()] as JObject;
+                int dcost = (int?)((JArray)game["hand"]).FirstOrDefault(h => (int)h["id"] == payCard)?["cost"] ?? 0;
+                HandPick(T("Chọn lá bỏ thay vàng (1 lá = 1 vàng)", "Choose cards to discard (1 card = 1 gold)"), true,
+                    () => UseSkill(new JObject { ["cardId"] = payCard, ["cardIds"] = new JArray(picks) }, "build"), null,
+                    T($"Bỏ {picks.Count} lá + {Mathf.Max(0, dcost - picks.Count)} vàng", $"{picks.Count} cards + {Mathf.Max(0, dcost - picks.Count)} gold"), payCard, (int?)dc?["den"] ?? 0);
+                return;
+            case "armory":
+                title = T("Phá công trình nào? (phá luôn Kho vũ khí)", "Destroy which district? (the Armory is destroyed too)");
+                foreach (var e in game["armory"] as JArray ?? new JArray())
+                {
+                    int ti = (int)e["target"], cid = (int)e["cardId"];
+                    opts.Add(($"{PName(ti)}: {CityName(ti, cid)}", () => UseSkill(new JObject { ["target"] = ti, ["cardId"] = cid }, "armory"), false));
+                }
+                break;
             case "wizard":
                 title = T("Xem bài của ai? (lấy 1 lá)", "Look at whose hand? (take 1 card)");
                 foreach (int pi in others.Where(i => (int?)players[i]["handCount"] > 0)) opts.Add(($"{PName(pi)} · {players[pi]["handCount"]} {T("lá", "cards")}", () => UseSkill(new JObject { ["target"] = pi }), false));
@@ -1041,18 +1124,18 @@ public class Client : MonoBehaviour
     }
 
     // Chọn lá trên tay: nhiều lá + nút xác nhận (Pháp sư đổi lá) hoặc 1 lá (Phòng thí nghiệm)
-    void HandPick(string title, bool multi, Action confirm)
+    void HandPick(string title, bool multi, Action confirm, string single = "laboratory", string confirmText = null, int skip = -1, int max = 99)
     {
-        var hand = (JArray)game["hand"];
+        var hand = ((JArray)game["hand"]).Where(c => (int)c["id"] != skip).ToList();
         var g = Popup(title, hand.Count, 112, 160, true);
         foreach (var c in hand)
         {
             int cid = (int)c["id"];
             var card = Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c),
-                multi ? () => { if (!picks.Remove(cid)) picks.Add(cid); Render(); } : (Action)(() => UseSkill(new JObject { ["cardId"] = cid }, "laboratory")), ArtOf(c), TintOf(c));
+                multi ? () => { if (!picks.Remove(cid) && picks.Count < max) picks.Add(cid); Render(); } : (Action)(() => UseSkill(new JObject { ["cardId"] = cid }, single)), ArtOf(c), TintOf(c));
             if (picks.Contains(cid)) Ui.Selected(card);
         }
-        if (multi) Ui.Btn(popBar, T($"Đổi {picks.Count} lá", $"Redraw {picks.Count}"), confirm).Size(150, 44).interactable = picks.Count > 0;
+        if (multi) Ui.Btn(popBar, confirmText ?? T($"Đổi {picks.Count} lá", $"Redraw {picks.Count}"), confirm).Size(170, 44).interactable = picks.Count > 0;
         Ui.Btn(popBar, T("Đóng", "Close"), CloseSkill, Ui.FieldBg, Ui.Cream).Size(110, 44);
     }
 
@@ -1079,6 +1162,24 @@ public class Client : MonoBehaviour
             int cid = (int)c["id"];
             Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("give", "cardId", cid), ArtOf(c), TintOf(c));
         }
+    }
+
+    // Nhà hát: đổi 1 nhân vật của mình lấy 1 nhân vật úp (ngẫu nhiên) của người khác, hoặc không đổi. Không có nút Đóng
+    void Theater(JObject th)
+    {
+        var mineChars = Ints(game["players"][(int)game["me"]]["chars"]).ToList();
+        bool pickChar = mineChars.Count > 1 && picks.Count == 0; // 2–3 người: chọn nhân vật đem đổi trước
+        var targets = Ints(th["targets"]).ToList();
+        var g = Popup(pickChar ? T("Nhà hát: đổi nhân vật nào của bạn?", "Theater: swap which of your characters?") : T("Nhà hát: đổi với ai? (lấy ngẫu nhiên 1 nhân vật úp)", "Theater: swap with whom? (random face-down character)"),
+            (pickChar ? mineChars.Count : targets.Count) + 1, 210, 52);
+        if (pickChar) foreach (int r in mineChars) Ui.Btn(g, CharName(r), () => { picks.Add(r); Render(); }, Ui.Wood, Ui.Cream, 15);
+        else foreach (int ti in targets)
+            {
+                var a = new JObject { ["type"] = "theater", ["target"] = ti };
+                if (picks.Count > 0) a["rank"] = picks[0];
+                Ui.Btn(g, PName(ti), () => { picks.Clear(); Emit("action", a); }, Ui.Wood, Ui.Cream, 15);
+            }
+        Ui.Btn(g, T("Không đổi", "Don't swap"), () => { picks.Clear(); Emit("action", new JObject { ["type"] = "theater" }); }, Ui.FieldBg, Ui.Cream, 15);
     }
 
     void Picker(JArray opts)
@@ -1185,7 +1286,7 @@ public class Client : MonoBehaviour
         {
             Ui.Btn(right, "Menu", () => { menu = !menu; emotePick = false; Render(); }, menu ? Ui.Gold : Ui.FieldBg, menu ? Ui.Ink : Ui.Cream).Size(80, 40);
             if (!menu) return;
-            int n = 3 + (log ? 1 : 0) + (room != null ? 1 : 0) + (voice ? (Voice.On ? 2 : 1) : 0);
+            int n = 4 + (log ? 1 : 0) + (room != null ? 1 : 0) + (voice ? (Voice.On ? 2 : 1) : 0);
             more = Ui.Column(Ui.Box(root, Ui.Panel).At(1, 1, -12, -70, 180, n * 48 + 12), 8, 6);
             bw = 168;
         }
@@ -1201,6 +1302,7 @@ public class Client : MonoBehaviour
         Ui.Btn(more, T("Luật", "Rules"), M(() => Toggle("rules")), sheet == "rules" ? Ui.Gold : Ui.FieldBg, sheet == "rules" ? Ui.Ink : Ui.Cream).Size(bw > 0 ? bw : 70, 40);
         Ui.Btn(more, bw > 0 ? (En ? "Tiếng Việt" : "English") : En ? "VI" : "EN", M(() => { En = !En; PlayerPrefs.SetInt("citadels-en", En ? 1 : 0); Render(); }), Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 56, 40);
         Ui.Btn(more, Sfx.Muted ? T("Bật âm", "Sound") : T("Tắt âm", "Mute"), M(() => { Sfx.Muted = !Sfx.Muted; Render(); }), Sfx.Muted ? Ui.Danger : Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 84, 40);
+        Ui.Btn(more, Music.Muted ? T("Bật nhạc", "Music on") : T("Tắt nhạc", "Music off"), M(() => { Music.Muted = !Music.Muted; Render(); }), Music.Muted ? Ui.Danger : Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 90, 40);
         if (room != null) Ui.Btn(more, T("Rời", "Leave"), M(() => Ask(game != null && (string)game["phase"] != "ended"
             ? T("Rời bàn? Bot sẽ chơi thay bạn tới hết ván.", "Leave the table? A bot will play for you until the game ends.")
             : T("Rời phòng?", "Leave the room?"), T("Rời", "Leave"), Leave)), Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 70, 40);
@@ -1219,7 +1321,7 @@ public class Client : MonoBehaviour
     string Stats(JToken p) => $"<color=#ffd987>{p["gold"]}</color> {T("vàng", "gold")} · {p["handCount"]} {T("bài", "cards")} · {p["citySize"]}/{game["target"]} {T("công trình", "districts")}";
     string Crown(JToken p) => (bool?)p["hasCrown"] == true ? $"<color=#ffd987>[{T("Vương miện", "Crown")}]</color> " : "";
     string Name(JToken c) => (string)c[En ? "nameEn" : "name"];
-    string Desc(JToken c) => (string)c[En ? "descEn" : "desc"] ?? ColorName((string)c["color"]);
+    string Desc(JToken c) => ((string)c[En ? "descEn" : "desc"] ?? ColorName((string)c["color"])) + ((int?)c["under"] > 0 ? T($"\n{c["under"]} lá úp bên dưới", $"\n{c["under"]} cards underneath") : "");
     string ColorName(string color) => color switch
     {
         "yellow" => T("Quý tộc", "Noble"), "blue" => T("Tôn giáo", "Religious"), "green" => T("Thương mại", "Trade"),

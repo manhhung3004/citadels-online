@@ -65,7 +65,7 @@ class Room {
     this.cfg = { turnTime: 90000, botDelay: 0, send: () => {}, ...cfg };
     this.code = code;
     this.hostId = null;
-    this.options = { target: 7, botSpeed: 'normal', castMode: 'random', chars: BASE_CAST.slice() };
+    this.options = { target: 7, botSpeed: 'normal', castMode: 'random', chars: BASE_CAST.slice(), private: false };
     this.chat = [];
     this.members = []; // { id, name, isBot, online, voice, avatar }
     this.game = null;
@@ -91,6 +91,14 @@ class Room {
   maxPlayers() {
     // 8 khi có nhân vật số 9 (chế độ ngẫu nhiên: 8 — bộ rút ra sẽ có số 9 khi đủ 8 người), ngược lại 7
     return this.options.castMode !== 'custom' || this.options.chars.some((k) => CHARACTERS[k].rank === 9) ? 8 : 7;
+  }
+  // Mục trong danh sách phòng công khai (/rooms.json, cả 2 host): phòng chờ còn chỗ, có người thật đang kết nối,
+  // không để riêng tư; ngược lại null. Không có id người chơi.
+  listing() {
+    const o = this.options;
+    if (this.game || o.private || this.members.length >= this.maxPlayers() || !this.members.some((m) => !m.isBot && m.online)) return null;
+    const host = this.me(this.hostId);
+    return { code: this.code, host: host ? host.name : '', players: this.members.length, max: this.maxPlayers(), target: o.target, castMode: o.castMode, botSpeed: o.botSpeed };
   }
 
   // Xử lý 1 sự kiện từ người chơi pid (lỗi bất ngờ chỉ ghi log, không làm hỏng phòng)
@@ -262,7 +270,7 @@ const HANDLERS = {
     r.broadcast();
   },
 
-  setOption(r, pid, { target, botSpeed, chars, castMode }) {
+  setOption(r, pid, { target, botSpeed, chars, castMode, private: priv }) {
     if (r.hostId !== pid) return;
     const o = r.options;
     // Mục tiêu & bộ nhân vật chỉ đổi được ở phòng chờ; tốc độ bot đổi được cả khi đang chơi
@@ -283,6 +291,7 @@ const HANDLERS = {
       o.chars = keys.sort((a, b) => CHARACTERS[a].rank - CHARACTERS[b].rank);
     }
     if (Object.hasOwn(BOT_SPEEDS, botSpeed)) o.botSpeed = botSpeed;
+    if (typeof priv === 'boolean') o.private = priv; // riêng tư: không hiện trong danh sách phòng
     r.broadcast();
   },
 

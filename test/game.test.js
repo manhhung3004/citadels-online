@@ -88,7 +88,7 @@ test('history ghi tóm tắt lượt; chủ nhân vật bị ám sát chỉ lộ
   g.act(0, { type: 'takeGold' });
   g.act(0, { type: 'endTurn' });
   assert.deepEqual(g.history[0].events, ['Ám sát Vua', 'Lấy 2 vàng']);
-  const killed = g.viewFor('p3').history.find((h) => h.rank === 4);
+  const killed = g.viewFor(g.players[3].id).history.find((h) => h.rank === 4);
   assert.equal(killed.status, 'killed');
   assert.equal(killed.pi, null);
   assert.equal(g.turn.rank, 6);
@@ -217,4 +217,107 @@ test('2016: Mỏ vàng +1 khi lấy vàng; Phòng thí nghiệm +2; Nhà tế b�
   g.act(0, { type: 'endTurn' });
   assert.equal(p.gold, 1); // Nhà tế bần
   assert.equal(p.hand.length, 2); // Công viên
+});
+
+// ---------- 6 công trình tím còn lại (Hang trộm, Giàn giáo, Nghĩa trang, Kho vũ khí, Bảo tàng, Nhà hát) ----------
+test('2016: Hang trộm trả một phần giá bằng lá bài (1 lá = 1 vàng)', () => {
+  const g = makeGame(4);
+  startTurns(g, { 6: 0 });
+  const p = g.players[0];
+  p.gold = 0;
+  p.hand = [uni(1, 'thievesden', 6), card(2, 'a', 1, 'red'), card(3, 'b', 1, 'red'), card(4, 'c', 1, 'red'), card(5, 'd', 1, 'red')];
+  g.act(0, { type: 'takeGold' }); // 2 vàng
+  assert.equal(g.viewFor(g.players[0].id).costs[1001].den, 4);
+  assert.throws(() => g.act(0, { type: 'build', cardId: 1001, cardIds: [1002, 1003, 1004] }), /Không đủ vàng/);
+  assert.throws(() => g.act(0, { type: 'build', cardId: 1002, cardIds: [1003] }), /Lá bài không hợp lệ/); // chỉ Hang trộm
+  assert.throws(() => g.act(0, { type: 'build', cardId: 1001, cardIds: [1002, 9999] }), /Lá bài không hợp lệ/);
+  g.act(0, { type: 'build', cardId: 1001, cardIds: [1002, 1003, 1004, 1005] });
+  assert.equal(p.gold, 0);
+  assert.equal(p.hand.length, 0);
+  assert.ok(g.has(p, 'thievesden'));
+  assert.deepEqual(g.deck.slice(0, 4).map((c) => c.id), [1002, 1003, 1004, 1005]); // lá bỏ xuống đáy chồng
+});
+
+test('2016: Giàn giáo — phá để xây lá bất kỳ miễn phí; Nghĩa trang — phá 1 công trình của mình để xây', () => {
+  const g = makeGame(4);
+  startTurns(g, { 6: 0 });
+  const p = g.players[0];
+  p.gold = 0;
+  p.city = [uni(1, 'framework', 3), card(2, 'tavern', 1, 'green')];
+  p.hand = [card(3, 'palace', 5, 'yellow'), uni(4, 'necropolis', 5)];
+  g.act(0, { type: 'takeGold' });
+  const v = g.viewFor(g.players[0].id).costs;
+  assert.deepEqual(v[1003].destroy, [1001]); // lá thường: chỉ phá được Giàn giáo
+  assert.deepEqual(v[1004].destroy, [1001, 1002]); // Nghĩa trang: mọi công trình
+  assert.throws(() => g.act(0, { type: 'build', cardId: 1003, destroyId: 1002 }), /Không thể phá công trình này để xây/);
+  g.act(0, { type: 'build', cardId: 1003, destroyId: 1001 });
+  assert.equal(p.gold, 2);
+  assert.deepEqual(p.city.map((c) => c.key), ['tavern', 'palace']);
+  assert.equal(g.deck[0].id, 1001);
+  // lượt sau: Nghĩa trang phá Quán rượu
+  g.turn.builds = 0;
+  g.act(0, { type: 'build', cardId: 1004, destroyId: 1002 });
+  assert.equal(p.gold, 2);
+  assert.deepEqual(p.city.map((c) => c.key), ['palace', 'necropolis']);
+});
+
+test('2016: Kho vũ khí tự phá để phá 1 công trình bất kỳ (kể cả Thành lũy), trừ thành phố đã hoàn thành', () => {
+  const g = makeGame(4);
+  startTurns(g, { 6: 0 });
+  const [p, o, q] = g.players;
+  p.city = [uni(1, 'armory', 3)];
+  o.city = [uni(2, 'keep', 3)];
+  q.city = [1, 2, 3, 4, 5, 6, 7].map((k) => card(10 + k, 'k' + k, 1, 'green'));
+  const list = g.viewFor(g.players[0].id).armory;
+  assert.ok(list.some((e) => e.target === 1 && e.cardId === 1002));
+  assert.ok(!list.some((e) => e.target === 2) && !list.some((e) => e.cardId === 1001));
+  assert.throws(() => g.act(0, { type: 'armory', target: 2, cardId: 1011 }), /Không thể phá/);
+  g.act(0, { type: 'armory', target: 1, cardId: 1002 });
+  assert.equal(p.city.length, 0);
+  assert.equal(o.city.length, 0);
+  assert.throws(() => g.act(0, { type: 'armory', target: 2, cardId: 1011 }), /Bạn không có Kho vũ khí/);
+});
+
+test('2016: Bảo tàng — mỗi lượt úp 1 lá, +1 điểm/lá; lá úp không lộ; bị phá thì lá theo xuống chồng', () => {
+  const g = makeGame(4);
+  startTurns(g, { 6: 0, 8: 1 });
+  const p = g.players[0];
+  p.city = [uni(1, 'museum', 4)];
+  p.hand = [card(2, 'x', 1, 'red'), card(3, 'y', 1, 'red')];
+  g.act(0, { type: 'museum', cardId: 1002 });
+  assert.throws(() => g.act(0, { type: 'museum', cardId: 1003 }), /Đã dùng trong lượt này/);
+  assert.equal(g.viewFor(g.players[1].id).players[0].city[0].under, 1); // chỉ số lượng
+  assert.equal(p.city[0].under.length, 1);
+  assert.equal(g.scoreOf(0).extras.find((e) => e.nameEn === 'Museum').pts, 1);
+  g.act(0, { type: 'takeGold' });
+  g.act(0, { type: 'endTurn' }); // tới Lãnh chúa (P1)
+  g.players[1].gold = 10;
+  g.act(1, { type: 'takeGold' });
+  const deck = g.deck.length;
+  g.act(1, { type: 'ability', target: 0, cardId: 1001 });
+  assert.equal(g.deck.length, deck + 2); // Bảo tàng + lá dưới nó
+  assert.equal(g.deck[0].under, undefined);
+});
+
+test('2016: Nhà hát — sau khi chọn xong, chủ Nhà hát đổi nhân vật với 1 người (hoặc bỏ qua / hết giờ)', () => {
+  for (const mode of ['swap', 'skip', 'timeout']) {
+    const g = makeGame(4);
+    g.players[0].city = [uni(1, 'theater', 6)];
+    while (g.phase === 'draft') g.act(g.currentActor(), { type: 'pick', rank: g.draftOptions()[0] });
+    assert.deepEqual(g.theater, { pi: 0 });
+    assert.equal(g.currentActor(), 0);
+    assert.equal(g.turn, null);
+    assert.deepEqual(g.viewFor(g.players[2].id).theater, { pi: 0, targets: [1, 2, 3] });
+    assert.throws(() => g.act(1, { type: 'theater' }), /Nhà hát/);
+    const [mine, theirs] = [g.players[0].chars[0], g.players[1].chars[0]];
+    if (mode === 'swap') g.act(0, { type: 'theater', target: 1, rank: mine });
+    else if (mode === 'skip') g.act(0, { type: 'theater' });
+    else assert.ok(g.timeout(0));
+    assert.equal(g.theater, null);
+    const swapped = mode === 'swap';
+    assert.deepEqual(g.players[0].chars, [swapped ? theirs : mine]);
+    assert.deepEqual(g.players[1].chars, [swapped ? mine : theirs]);
+    assert.equal(g.charOwner[theirs], swapped ? 0 : 1);
+    assert.ok(g.turn || g.phase !== 'turns' || g.currentRank > 0); // đã bắt đầu gọi nhân vật
+  }
 });

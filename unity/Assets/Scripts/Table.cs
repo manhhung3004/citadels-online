@@ -129,6 +129,7 @@ public class Table : MonoBehaviour
         lamp.range = 13;
         lamp.transform.position = new Vector3(0, 5.5f, 0);
         lamp.cullingMask = ~(1 << EnvLayer); // đèn bàn không chiếu cảnh quanh bàn: đỡ ~40 lượt vẽ thêm trên điện thoại
+        DayNight.Attach(sun, lamp, Cam); // ánh sáng theo vòng: sáng sớm → đêm (trang đầu / phòng chờ: chạng vạng)
 
         // Bàn: mặt gỗ, vòng gỗ sáng, nỉ xanh ở giữa, chân bàn (trụ mịn); sàn + cảnh quanh bàn: Surroundings()
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#3e2818"), new Vector3(0, -0.3f, 0), new Vector3(12f, 0.3f, 12f)));
@@ -173,6 +174,7 @@ public class Table : MonoBehaviour
         env.SetParent(transform, false);
         var dim = new Material(Resources.Load<GameObject>("Kenney/tree").GetComponentInChildren<Renderer>().sharedMaterial) { color = Ui.Hex("#6a7288") }; // mảnh Kenney tối, ngả lam
         var glow = new Color(13, 10, 0.9f); // màu > 1: sáng rực như có đèn dù không thêm nguồn sáng
+        DayNight.AddGlow(Mat(glow)); // ban ngày đèn tắt, tối thì sáng dần
         Vector3 At(float deg, float r, float y = 0) => Quaternion.Euler(0, deg, 0) * Vector3.forward * r + Vector3.up * (F + y);
         // Sân lát đá tròn có vành, 8 tia đá sáng, vũng sáng dưới đèn, bục 2 bậc viền đồng dưới chân bàn
         Part(env, PrimitiveType.Plane, Ui.Hex("#1c1f27"), new Vector3(0, F, 0), new Vector3(10, 1, 10));
@@ -270,6 +272,7 @@ public class Table : MonoBehaviour
     public void Sync(JObject g)
     {
         if (idle && g != null) yaw = 0; // vào ván: quay về nhìn từ chỗ mình ngồi
+        DayNight.SetRound((int?)g?["round"] ?? 0);
         busyUntil = Time.unscaledTime + 1.5f;
         idle = g == null;
         var players = g?["players"] as JArray;

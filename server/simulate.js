@@ -12,7 +12,7 @@ for (let n = 2; n <= 8; n++) {
     const chars = k < 20 && n <= 7 ? undefined : randomCast(n); // vài ván đầu dùng bộ cơ bản
     (chars || []).forEach((c) => used.add(c));
     const g = new Game(players, { target: k % 2 ? 7 : 8, chars, reshuffle: k % 4 === 3, secretCast: k % 4 === 3 }); // 1/4 số ván: Luật rừng NNHP
-    const total = () => g.deck.length + g.players.reduce((s, p) => s + p.hand.length + p.city.length, 0)
+    const total = () => g.deck.length + g.players.reduce((s, p) => s + p.hand.length + p.city.reduce((n, c) => n + 1 + (c.under ? c.under.length : 0), 0), 0) // + lá dưới Bảo tàng
       + (g.turn && g.turn.drawn ? g.turn.drawn.length : 0);
     const gold = () => g.players.reduce((s, p) => s + p.gold, 0) + g.taxPool;
     const cardCount = total();

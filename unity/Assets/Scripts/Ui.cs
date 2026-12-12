@@ -135,7 +135,7 @@ public static class Ui
         r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -3);
         var b = r.gameObject.AddComponent<Button>();
         b.targetGraphic = r.GetComponent<Image>();
-        b.onClick.AddListener(() => { Sfx.Play("click"); click(); });
+        b.onClick.AddListener(() => { Sfx.Play("click"); Music.Play(); click(); }); // nhạc nền chỉ phát được sau cú bấm đầu tiên
         Label(r, s, size, fg ?? Ink, true).rectTransform.Fill(8, 2, 8, 2);
         return b;
     }

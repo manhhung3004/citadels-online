@@ -10,7 +10,7 @@ Nguồn sự thật là code `server/game.js` + `server/cards.js`. Tài liệu n
 
 ## Chuẩn bị
 - 2–7 người. Mỗi người 2 vàng, 4 lá công trình. Vương miện (👑) trao ngẫu nhiên.
-- Chồng bài 68 lá: 54 lá thường (Vàng/Quý tộc 12, Xanh dương/Tôn giáo 11, Xanh lá/Thương mại 20, Đỏ/Quân sự 11) + 14 công trình tím rút ngẫu nhiên từ kho 24 loại (`UNIQUES` trong `server/cards.js`, `UNIQUE_PER_GAME`).
+- Chồng bài 68 lá: 54 lá thường (Vàng/Quý tộc 12, Xanh dương/Tôn giáo 11, Xanh lá/Thương mại 20, Đỏ/Quân sự 11) + 14 công trình tím rút ngẫu nhiên từ kho 30 loại (`UNIQUES` trong `server/cards.js`, `UNIQUE_PER_GAME`).
 - Kết thúc khi có người có `citySize` ≥ `target` (mặc định **7** theo bản 2016; phòng chọn được 8). `citySize` = số công trình, Đài kỷ niệm tính là 2. Chơi hết vòng đó.
 
 ## Chọn nhân vật (mỗi vòng, bắt đầu từ người giữ 👑)
@@ -66,7 +66,8 @@ Nguồn sự thật là code `server/game.js` + `server/cards.js`. Tài liệu n
 ## Công trình tím
 Hỗ trợ: Chuồng ngựa · Thành lũy (không bị phá) · Đài thiên văn (rút 3) · Đài kỷ niệm · Nhà tế bần · Phòng thí nghiệm (bỏ 1 lá → +2 vàng/lượt) · Lò rèn (2 vàng → 3 lá/lượt) · Mỏ đá · Xưởng thủ công · Thư viện · Trường phép thuật (màu bất kỳ khi thu thuế) · Tường thành lớn (phá công trình khác của chủ nó tốn thêm 1) · Mỏ vàng · Công viên.
 Tính điểm cuối game: Khu phố ma (màu bất kỳ) · Tượng đài (+5 nếu giữ vương miện) · Đại giáo đường (+1/công trình giá lẻ) · Kho bạc hoàng gia (+1/vàng) · Phòng bản đồ (+1/lá trên tay) · Giếng ước (+1/công trình tím) · Tháp ngà (+5 nếu là công trình tím duy nhất) · Điện Capitol (+3 nếu ≥3 cùng màu) · Cổng Rồng (+2) · Kho bí mật (+3 nếu còn trên tay, không xây được).
-Chưa cài: Hang trộm, Giàn giáo, Kho vũ khí, Nghĩa trang, Bảo tàng, Nhà hát.
+Trả thay vàng khi xây (`build {cardId, destroyId?, cardIds?}`, `Game.payFor`): Giàn giáo (phá nó để xây lá bất kỳ miễn phí) · Nghĩa trang (xây bằng cách phá 1 công trình của mình) · Hang trộm (mỗi lá trên tay bỏ đi thay 1 vàng).
+Kho vũ khí (`armory {target, cardId}`: tự phá để phá 1 công trình bất kỳ, trừ thành phố đã hoàn thành; không bị Thành lũy / Giám mục / Tường thành chặn) · Bảo tàng (`museum {cardId}`: mỗi lượt úp 1 lá xuống dưới `card.under`, +1 điểm/lá; bị phá thì lá theo xuống chồng) · Nhà hát (chọn xong nhân vật → `Game.theater = {pi}`, `theater {target?, rank?}`: đổi 1 nhân vật của mình lấy 1 nhân vật ngẫu nhiên của người khác, không target = bỏ qua; hết giờ = bỏ qua).
 
 ## Tính điểm
 Tổng giá công trình · +3 đủ 5 màu · điểm thưởng công trình tím (`scoreOf().extras`) · +4 người hoàn thành đầu tiên · +2 người hoàn thành khác. Hòa điểm: ai có nhân vật số lớn nhất (không bị ám sát) ở vòng cuối thắng.

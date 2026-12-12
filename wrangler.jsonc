@@ -5,9 +5,10 @@
   "compatibility_date": "2026-11-01",
   // /Build/* (bản build Unity nén Brotli) đi qua Worker để gắn Content-Encoding: br — mỗi lần mở game tốn 4 request Worker
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/Build/*"] },
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }] },
+  // ROOMS: mỗi phòng 1 DO; LOBBY: 1 DO duy nhất giữ danh sách phòng đang chờ (/rooms.json)
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }, { "name": "LOBBY", "class_name": "LobbyDO" }] },
   // Gói Free chỉ cho Durable Object dùng SQLite
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }, { "tag": "v2", "new_sqlite_classes": ["LobbyDO"] }],
   // Logs + traces dùng chung 0,5 GB/ngày của gói Free (hết thì ngừng ghi tới 7h sáng, không tính tiền).
   // Logs giữ 100% (≈ 1 dòng mỗi tin WebSocket / alarm — cần đủ để thấy lỗi); traces nhiều span hơn nên lấy mẫu 10%.
   "observability": {

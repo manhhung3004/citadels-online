@@ -134,6 +134,12 @@ function botAction(g, pi) {
     if (g.draft.awaitingDiscard) return { type: 'pick', rank: rand(opts) };
     return { type: 'pick', rank: pickCharacter(g, p, opts) };
   }
+  // Nhà hát: thỉnh thoảng đổi 1 nhân vật với người ngẫu nhiên
+  if (g.phase === 'turns' && g.theater) {
+    if (g.theater.pi !== pi) return null;
+    const to = g.theaterTargets(pi);
+    return to.length && Math.random() < 0.4 ? { type: 'theater', target: rand(to), rank: rand(p.chars) } : { type: 'theater' };
+  }
   if (g.phase !== 'turns' || !g.turn || g.turn.pi !== pi) return null;
   const t = g.turn;
 
@@ -180,7 +186,40 @@ function botAction(g, pi) {
   // Dùng đúng quy tắc xây của engine (giới hạn lượt, Hồng y, Lái buôn, Mỏ đá...)
   const c = p.hand.filter((x) => !g.buildInfo(pi, x).why).sort((a, b) => b.cost - a.cost)[0];
   if (c) return { type: 'build', cardId: c.id };
+  const alt = altBuild(g, pi, p);
+  if (alt) return alt;
+
+  // Bảo tàng: úp lá trùng tên / lá rẻ nhất khi tay còn nhiều bài
+  if (g.has(p, 'museum') && !t.museumUsed && p.hand.length) {
+    const m = p.hand.find((x) => g.has(p, x.key) && x.key !== 'secretvault') || (p.hand.length >= 3 && p.hand.slice().sort((a, b) => a.cost - b.cost)[0]);
+    if (m) return { type: 'museum', cardId: m.id };
+  }
+  // Kho vũ khí: phá công trình đắt nhất (≥ 4) của người khác
+  if (g.has(p, 'armory')) {
+    let best = null;
+    g.players.forEach((o, ti) => {
+      if (ti !== pi) for (const x of o.city) if (g.armoryOk(ti, x) && g.value(x) >= 4 && (!best || g.value(x) > best.v)) best = { v: g.value(x), target: ti, cardId: x.id };
+    });
+    if (best && Math.random() < 0.5) return { type: 'armory', target: best.target, cardId: best.cardId };
+  }
   return { type: 'endTurn' };
+}
+
+// Không đủ vàng xây theo cách thường: phá Giàn giáo để xây lá ≥ 4, xây Nghĩa trang bằng công trình rẻ nhất (≤ 2),
+// hoặc trả Hang trộm bằng các lá rẻ nhất (đúng số vàng còn thiếu)
+function altBuild(g, pi, p) {
+  for (const c of p.hand) {
+    if (c.key === 'thievesden') {
+      const need = g.buildCost(p, c) - p.gold;
+      const cards = p.hand.filter((x) => x !== c).sort((a, b) => a.cost - b.cost).slice(0, need);
+      if (need > 0 && cards.length === need && !g.buildInfo(pi, c, { discards: cards }).why) return { type: 'build', cardId: c.id, cardIds: cards.map((x) => x.id) };
+      continue;
+    }
+    const d = c.key === 'necropolis' ? p.city.filter((x) => x.cost <= 2).sort((a, b) => a.cost - b.cost)[0]
+      : c.cost >= 4 && p.city.find((x) => x.key === 'framework');
+    if (d && !g.buildInfo(pi, c, { destroy: d }).why) return { type: 'build', cardId: c.id, destroyId: d.id };
+  }
+  return null;
 }
 
 module.exports = { botAction };

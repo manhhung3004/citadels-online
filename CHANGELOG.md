@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Tính năng — link mời, sảnh danh sách phòng, 6 công trình tím 2016, ngày–đêm + nhạc nền
+- Link mời: nút Mời bạn trong phòng chờ (mã QR, Chép link, Chia sẻ trên điện thoại); mở `…/?room=ABCD` là vào thẳng phòng (chưa có tên thì điền sẵn mã).
+- Sảnh: trang đầu có danh sách phòng đang chờ người (`/rooms.json`; Cloudflare dùng thêm Durable Object `LobbyDO` làm sổ phòng); chủ phòng chọn Công khai / Riêng tư.
+- Thêm 6 công trình tím: Hang trộm (trả bằng lá bài), Giàn giáo (phá để xây miễn phí), Nghĩa trang (phá 1 công trình của mình thay vàng), Kho vũ khí (tự phá để phá 1 công trình), Bảo tàng (úp lá, +1 điểm mỗi lá), Nhà hát (đổi nhân vật sau khi chọn) — luật, bot, test, icon và giao diện chọn cách trả / nút Bảo tàng / Kho vũ khí / cửa sổ Nhà hát.
+- Ngày–đêm: ánh sáng đổi theo vòng (sáng sớm → chiều → chạng vạng → đêm, đèn lồng sáng dần); nhạc nền tổng hợp bằng code (đàn gảy giọng Rê dorian, lặp 29 giây), nút Tắt nhạc / Bật nhạc.
+
 ### Tính năng — màn kết thúc ván, biểu cảm nhanh, thoại
 - Kết thúc ván: bục vinh danh 1-2-3 (vàng / bạc / đồng) giữa bàn với tượng theo avatar 3 người đứng đầu, pháo giấy; bảng điểm chi tiết (công trình, đủ 5 màu, về đích, công trình tím), dòng của mình tô sáng; chủ phòng có nút Chơi lại (về phòng chờ rồi bắt đầu luôn) và Về phòng chờ.
 - Biểu cảm nhanh: nút Biểu cảm → 8 câu (Hay quá!, GG, Ối!, Nhanh lên…, Cảm ơn!, Haha, Hừm…, Ồ!), bong bóng hiện cạnh tên người gửi cho cả phòng. Server: sự kiện `emote` (chỉ nhận 8 key, tối đa 3 lần / 4 giây, không lưu vào phòng) + test.

@@ -105,8 +105,7 @@ const DISTRICTS = [
   ['fortress', 'Pháo đài', 'Fortress', 5, 'red', 2],
 ];
 
-// Công trình đặc biệt (tím) bản 2016: mỗi loại 1 lá, mỗi ván rút ngẫu nhiên UNIQUE_PER_GAME loại.
-// (Chưa cài: Hang trộm, Giàn giáo, Kho vũ khí, Nghĩa trang, Bảo tàng, Nhà hát — cần thao tác đặc biệt.)
+// Công trình đặc biệt (tím) bản 2016: đủ 30 loại, mỗi loại 1 lá, mỗi ván rút ngẫu nhiên UNIQUE_PER_GAME loại.
 // Mô tả không nêu tên nhân vật (bộ nhân vật bí mật) — dùng "nhân vật số N".
 // [key, tên, tên tiếng Anh, giá, mô tả, mô tả tiếng Anh]
 const UNIQUES = [
@@ -158,6 +157,18 @@ const UNIQUES = [
     'At the end of your turn, if you have no cards in hand: draw 2 cards.'],
   ['secretvault', 'Kho bí mật', 'Secret Vault', 0, 'Không thể xây. Cuối game, nếu lá này còn trên tay bạn: +3 điểm.',
     'Cannot be built. At game end, if this card is still in your hand: +3 points.'],
+  ['armory', 'Kho vũ khí', 'Armory', 3, 'Trong lượt của bạn: phá Kho vũ khí để phá 1 công trình bất kỳ (trừ thành phố đã hoàn thành).',
+    'During your turn: destroy the Armory to destroy 1 district of your choice (not in a completed city).'],
+  ['framework', 'Giàn giáo', 'Framework', 3, 'Bạn có thể xây 1 công trình bằng cách phá Giàn giáo thay vì trả vàng.',
+    'You may build a district by destroying the Framework instead of paying its cost.'],
+  ['museum', 'Bảo tàng', 'Museum', 4, 'Mỗi lượt 1 lần: úp 1 lá bài trên tay xuống dưới Bảo tàng. Cuối game: +1 điểm cho mỗi lá dưới Bảo tàng.',
+    'Once per turn: place 1 card from your hand face down under the Museum. At game end: +1 point for each card under the Museum.'],
+  ['necropolis', 'Nghĩa trang', 'Necropolis', 5, 'Có thể xây Nghĩa trang bằng cách phá 1 công trình trong thành phố của bạn thay vì trả vàng.',
+    'You may build the Necropolis by destroying 1 district in your city instead of paying its cost.'],
+  ['theater', 'Nhà hát', 'Theater', 6, 'Cuối mỗi giai đoạn chọn nhân vật: được đổi 1 nhân vật của bạn lấy 1 nhân vật (úp, ngẫu nhiên) của người khác.',
+    'At the end of each selection phase, you may exchange your character card with an opponent\'s (face down, at random).'],
+  ['thievesden', 'Hang trộm', 'Thieves\' Den', 6, 'Khi xây Hang trộm, có thể trả một phần hoặc toàn bộ giá bằng lá bài trên tay (1 lá = 1 vàng).',
+    'When building the Thieves\' Den, you may pay some or all of its cost with cards from your hand (1 card = 1 gold).'],
 ];
 const UNIQUE_PER_GAME = 14;
 

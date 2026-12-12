@@ -36,10 +36,9 @@ Cloudflare Quick Tunnel (chơi ngay từ máy mình) hoặc Render.com (link c�
 - Chơi 8 người khi có nhân vật số 9. Hoàng hậu cần từ 5 người. Hoàng đế không dùng khi chơi 2 người.
 - Chọn nhân vật đúng luật theo số người (lá úp/lá lật cho 8 hoặc 9 nhân vật; 2–3 người mỗi người 2 nhân vật; 7–8 người, người chọn cuối được lấy lá úp).
 - Hoàn thành thành phố ở **7 công trình** (phòng có thể chọn 8).
-- Chồng bài: 54 công trình thường + **14 công trình tím rút ngẫu nhiên** từ kho 24 loại của bản 2016
+- Chồng bài: 54 công trình thường + **14 công trình tím rút ngẫu nhiên** từ kho 30 loại của bản 2016
   (xem đầy đủ trong nút "Luật chơi & mẹo" → tab Công trình).
 - Tính điểm: giá công trình, +3 đủ 5 màu, +4 hoàn thành đầu tiên, +2 hoàn thành sau, cộng điểm thưởng công trình tím.
-- Chưa có: 6 công trình tím cần thao tác đặc biệt (Hang trộm, Giàn giáo, Kho vũ khí, Nghĩa trang, Bảo tàng, Nhà hát).
 - Đơn giản hóa: Thẩm phán luôn tịch thu khi được; Hồng y tự chọn người cho mượn vàng (giàu nhất) và trả bằng các lá rẻ nhất;
   Hoàng đế bị ám sát thì vương miện tự trao cho người kế bên; người nhận vương miện của Hoàng đế tự đưa vàng (hết vàng thì 1 lá ngẫu nhiên).
 

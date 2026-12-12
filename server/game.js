@@ -61,6 +61,10 @@ const FAIL_EN = {
   'Bạn không có Phòng thí nghiệm': 'You do not have a Laboratory',
   'Đã dùng trong lượt này': 'Already used this turn',
   'Bạn không có Lò rèn': 'You do not have a Smithy',
+  'Bạn không có Kho vũ khí': 'You do not have an Armory',
+  'Bạn không có Bảo tàng': 'You do not have a Museum',
+  'Không thể phá công trình này để xây': 'You cannot destroy this district to build',
+  'Không thể dùng Nhà hát lúc này': 'You cannot use the Theater now',
   'Phải lấy vàng hoặc rút bài trước khi kết thúc lượt': 'Take gold or draw cards before ending your turn',
   'Hoàng đế phải trao vương miện trước khi kết thúc lượt': 'The Emperor must give away the crown before ending the turn',
   'Game đã kết thúc': 'The game is over',
@@ -134,6 +138,16 @@ class Game {
 
   toBottom(cards) { this.deck.unshift(...cards); }
 
+  // Phá công trình của người o: xuống đáy chồng bài (các lá dưới Bảo tàng bỏ theo)
+  destroyDistrict(o, card) {
+    o.city.splice(o.city.indexOf(card), 1);
+    const under = card.under || [];
+    delete card.builtRound;
+    delete card.beauty;
+    delete card.under;
+    this.toBottom([card, ...under]);
+  }
+
   has(p, key) { return p.city.some((c) => c.key === key); }
 
   key(r) { return this.cast[r]; }
@@ -184,9 +198,9 @@ class Game {
   }
 
   // Hồng y thiếu vàng: người có thể cho mượn (giàu nhất, đủ vàng) — mỗi vàng đổi 1 lá bài trên tay
-  cardinalSource(pi, card, short) {
+  cardinalSource(pi, card, short, skip = []) {
     const p = this.players[pi];
-    if (p.hand.filter((c) => c !== card).length < short) return null;
+    if (p.hand.filter((c) => c !== card && !skip.includes(c)).length < short) return null;
     let best = null;
     this.players.forEach((o, i) => {
       if (i !== pi && o.gold >= short && (best === null || o.gold > this.players[best].gold)) best = i;
@@ -195,11 +209,13 @@ class Game {
   }
 
   // Thông tin xây lá bài trong lượt hiện tại: { cost, why, free, borrow }
-  buildInfo(pi, card) {
+  // pay (xem payFor): trả thay vàng — destroy: phá 1 công trình của mình (miễn phí); discards: lá bỏ đi, mỗi lá thay 1 vàng
+  buildInfo(pi, card, pay = {}) {
     const p = this.players[pi];
     const t = this.turn;
     const mine = t && t.pi === pi;
-    const res = { cost: this.buildCost(p, card), why: null, free: false, borrow: null };
+    const cost = pay.destroy ? 0 : Math.max(0, this.buildCost(p, card) - (pay.discards || []).length);
+    const res = { cost, why: null, free: false, borrow: null };
     if (mine && t.key === 'navigator') { res.why = 'Nhà hàng hải không được xây'; return res; }
     if (mine) res.free = card.key === 'stables' || (t.key === 'trader' && card.color === 'green');
     if (mine && !t.actionTaken) { res.why = 'Nhận tài nguyên trước'; return res; }
@@ -207,7 +223,7 @@ class Game {
     if (block) { res.why = block; return res; }
     if (p.gold < res.cost) {
       const short = res.cost - p.gold;
-      const src = mine && t.key === 'cardinal' ? this.cardinalSource(pi, card, short) : null;
+      const src = mine && t.key === 'cardinal' ? this.cardinalSource(pi, card, short, pay.discards) : null;
       if (src === null) { res.why = `Thiếu ${short} vàng`; return res; }
       res.borrow = { from: src, n: short };
     }
@@ -220,6 +236,7 @@ class Game {
   // Người đang phải hành động (index) hoặc null
   currentActor() {
     if (this.phase === 'draft') return this.draft.steps[this.draft.idx].p;
+    if (this.phase === 'turns' && this.theater) return this.theater.pi;
     if (this.phase === 'turns' && this.turn) return this.turn.pi;
     return null;
   }
@@ -238,6 +255,7 @@ class Game {
     this.threats = null; // Kẻ tống tiền: { [rank]: true nếu là thư thật }
     this.blackmailerPi = null;
     this.queenLater = null; // Hoàng hậu nhận 3 vàng cuối vòng (khi số 4 bị ám sát)
+    this.theater = null; // Nhà hát: { pi } — chủ Nhà hát đang quyết định đổi nhân vật (sau khi chọn xong, trước khi gọi số 1)
     this.turn = null;
     this.currentRank = 0;
     this.charOwner = {};
@@ -325,8 +343,41 @@ class Game {
       this.phase = 'turns';
       this.currentRank = 0;
       this.addLog(`Chọn xong — bắt đầu gọi nhân vật 1 → ${this.maxRank}`, `Picks done — calling characters 1 → ${this.maxRank}`, 'muted');
+      const ti = this.players.findIndex((p) => this.has(p, 'theater'));
+      if (ti >= 0) {
+        this.theater = { pi: ti };
+        this.addLog(`**${this.players[ti].name}** có Nhà hát — được đổi nhân vật với 1 người`, `**${this.players[ti].name}** has the Theater — may exchange characters with a player`, 'info');
+        return;
+      }
       this.nextCharacter();
     }
+  }
+
+  theaterTargets(pi) { return this.players.map((_, i) => i).filter((i) => i !== pi && this.players[i].chars.length); }
+
+  // Nhà hát: đổi 1 nhân vật của mình (rank) lấy 1 nhân vật ngẫu nhiên (úp) của người target; không có target = không đổi
+  theaterSwap(pi, a = {}) {
+    if (!this.theater || this.theater.pi !== pi) fail('Không thể dùng Nhà hát lúc này');
+    const p = this.players[pi];
+    if (a.target !== undefined && a.target !== null) {
+      const ti = Number(a.target);
+      if (!this.theaterTargets(pi).includes(ti)) fail('Người chơi không hợp lệ');
+      const mine = a.rank === undefined || a.rank === null ? p.chars[0] : Number(a.rank);
+      if (!p.chars.includes(mine)) fail('Nhân vật không hợp lệ', 'Invalid character');
+      const o = this.players[ti];
+      const theirs = o.chars[Math.floor(Math.random() * o.chars.length)];
+      p.chars[p.chars.indexOf(mine)] = theirs;
+      o.chars[o.chars.indexOf(theirs)] = mine;
+      this.charOwner[theirs] = pi;
+      this.charOwner[mine] = ti;
+      this.seen[pi].add(theirs); // bộ bí mật: mỗi người biết nhân vật mới nhận
+      this.seen[ti].add(mine);
+      this.addLog(`**${p.name}** dùng Nhà hát: đổi 1 nhân vật với **${o.name}**`, `**${p.name}** uses the Theater: exchanges a character with **${o.name}**`, 'attack');
+    } else {
+      this.addLog(`${p.name} không dùng Nhà hát`, `${p.name} does not use the Theater`, 'muted');
+    }
+    this.theater = null;
+    this.nextCharacter();
   }
 
   // ---------- lượt chơi ----------
@@ -365,7 +416,7 @@ class Game {
       rank: r, key, pi, actionTaken: false, drawn: null, keepLeft: 0, shuffleRest: false,
       abilityUsed: false, incomeTaken: !CHARACTERS[key].income,
       builds: 0, maxBuilds: MAX_BUILDS[key] ?? 1, placed: 0, spent: 0, beauty: 0,
-      labUsed: false, smithyUsed: false,
+      labUsed: false, smithyUsed: false, museumUsed: false,
       bewitched: false, witched: false, threat: false, peek: null, seerGive: null, spied: null,
       ...extra,
     };
@@ -549,18 +600,47 @@ class Game {
     }
   }
 
-  build(pi, cardId) {
+  // Trả thay vàng khi xây (client gửi kèm action build): destroyId — phá Giàn giáo (xây lá bất kỳ)
+  // hoặc 1 công trình bất kỳ của mình (chỉ khi xây Nghĩa trang); cardIds — Hang trộm: mỗi lá bỏ đi thay 1 vàng
+  payFor(p, card, a) {
+    const pay = {};
+    if (a.destroyId !== undefined && a.destroyId !== null) {
+      const d = p.city.find((c) => c.id === Number(a.destroyId));
+      if (!d || (d.key !== 'framework' && card.key !== 'necropolis')) fail('Không thể phá công trình này để xây');
+      pay.destroy = d;
+    }
+    if (Array.isArray(a.cardIds) && a.cardIds.length) {
+      const ids = new Set(a.cardIds.map(Number));
+      const cards = p.hand.filter((c) => c !== card && ids.has(c.id));
+      if (card.key !== 'thievesden' || pay.destroy || cards.length !== ids.size || cards.length > this.buildCost(p, card)) fail('Lá bài không hợp lệ');
+      pay.discards = cards;
+    }
+    return pay;
+  }
+
+  build(pi, cardId, a = {}) {
     const t = this.requireTurn(pi);
     if (!t.actionTaken) fail('Phải lấy vàng hoặc rút bài trước khi xây');
     const p = this.players[pi];
     const i = p.hand.findIndex((c) => c.id === cardId);
     if (i < 0) fail('Lá bài không có trên tay');
     const card = p.hand[i];
-    const info = this.buildInfo(pi, card);
+    const pay = this.payFor(p, card, a);
+    const info = this.buildInfo(pi, card, pay);
     if (info.why === 'Hết lượt xây') fail(`Bạn chỉ được xây ${t.maxBuilds} công trình mỗi lượt`, `You can only build ${t.maxBuilds} district(s) per turn`);
     if (info.why === 'Đã có') fail('Không thể xây 2 công trình giống nhau');
     if (info.why) fail(info.why.startsWith('Thiếu') ? 'Không đủ vàng' : `${card.name}: ${info.why}`, info.why.startsWith('Thiếu') ? 'Not enough gold' : `${cardEn(card)}: ${whyEn(info.why)}`);
     p.hand.splice(i, 1);
+    if (pay.discards) {
+      const n = pay.discards.length;
+      p.hand = p.hand.filter((c) => !pay.discards.includes(c));
+      this.toBottom(pay.discards);
+      this.addLog(`${p.name} bỏ **${n} lá bài** thay ${n} vàng (Hang trộm)`, `${p.name} discards **${n} card(s)** instead of ${n} gold (Thieves' Den)`, 'muted');
+    }
+    if (pay.destroy) {
+      this.destroyDistrict(p, pay.destroy);
+      this.addLog(`${p.name} phá **${pay.destroy.name}** của mình thay cho vàng`, `${p.name} destroys their own **${cardEn(pay.destroy)}** instead of paying gold`, 'muted');
+    }
     if (info.borrow) {
       // Hồng y: lấy vàng còn thiếu, trả bằng các lá rẻ nhất trên tay
       const o = this.players[info.borrow.from];
@@ -853,13 +933,10 @@ class Game {
         if (cost === null) fail('Không thể phá công trình này');
         if (p.gold < cost) fail('Không đủ vàng');
         p.gold -= cost;
-        o.city.splice(o.city.indexOf(card), 1);
-        delete card.builtRound;
-        delete card.beauty;
+        this.destroyDistrict(o, card);
         this.addLog(`${p.name} phá **${card.name}** của **${o.name}** (−${cost} vàng) · ${o.name} còn ${this.citySize(o)}/${this.target}`,
           `${p.name} destroys **${o.name}**'s **${cardEn(card)}** (−${cost} gold) · ${o.name} now has ${this.citySize(o)}/${this.target}`, 'attack');
         this.note(`Phá ${card.name} của ${o.name}`, `Destroyed ${o.name}'s ${cardEn(card)}`);
-        this.toBottom([card]);
         break;
       }
       case 'marshal': {
@@ -998,6 +1075,42 @@ class Game {
     this.note('Lò rèn: 2 vàng → 3 lá', 'Smithy: 2 gold → 3 cards');
   }
 
+  // Bảo tàng: mỗi lượt 1 lần úp 1 lá trên tay xuống dưới (card.under, chỉ gửi số lượng cho client)
+  museum(pi, cardId) {
+    const t = this.requireTurn(pi);
+    const p = this.players[pi];
+    const m = p.city.find((c) => c.key === 'museum');
+    if (!m) fail('Bạn không có Bảo tàng');
+    if (t.museumUsed) fail('Đã dùng trong lượt này');
+    const i = p.hand.findIndex((c) => c.id === cardId);
+    if (i < 0) fail('Lá bài không hợp lệ');
+    (m.under = m.under || []).push(p.hand.splice(i, 1)[0]);
+    t.museumUsed = true;
+    this.addLog(`${p.name} úp 1 lá dưới Bảo tàng (${m.under.length} lá)`, `${p.name} places a card under the Museum (${m.under.length} total)`, 'gain');
+    this.note('Bảo tàng +1 lá', 'Museum +1 card');
+  }
+
+  // Kho vũ khí phá được công trình này không (không phải kỹ năng số 8 → không bị Thành lũy / Giám mục / Tường thành chặn)
+  armoryOk(ti, card) { return card.key !== 'armory' && !this.complete(this.players[ti]); }
+
+  // Kho vũ khí: tự phá để phá 1 công trình bất kỳ
+  armory(pi, ti, cardId) {
+    this.requireTurn(pi);
+    const p = this.players[pi];
+    const arm = p.city.find((c) => c.key === 'armory');
+    if (!arm) fail('Bạn không có Kho vũ khí');
+    const o = this.players[ti];
+    if (!o) fail('Người chơi không hợp lệ');
+    const card = o.city.find((c) => c.id === cardId);
+    if (!card) fail('Công trình không hợp lệ');
+    if (!this.armoryOk(ti, card)) fail('Không thể phá công trình này');
+    this.destroyDistrict(p, arm);
+    this.destroyDistrict(o, card);
+    this.addLog(`${p.name} phá Kho vũ khí để phá **${card.name}** của **${o.name}** · ${o.name} còn ${this.citySize(o)}/${this.target}`,
+      `${p.name} destroys the Armory to destroy **${o.name}**'s **${cardEn(card)}** · ${o.name} now has ${this.citySize(o)}/${this.target}`, 'attack');
+    this.note(`Kho vũ khí: phá ${card.name} của ${o.name}`, `Armory: destroyed ${o.name}'s ${cardEn(card)}`);
+  }
+
   endTurn(pi) {
     const t = this.requireTurn(pi);
     if (!t.actionTaken) fail('Phải lấy vàng hoặc rút bài trước khi kết thúc lượt');
@@ -1020,6 +1133,11 @@ class Game {
         discard ? `⏳ **${p.name}** ran out of time — a random character is discarded` : `⏳ **${p.name}** ran out of time — a random character is picked`, 'timeout');
       this.pick(pi, pick(this.draftOptions()));
       this.markSeen();
+      return true;
+    }
+    if (this.theater) {
+      this.addLog(`⏳ **${p.name}** hết giờ — không đổi nhân vật`, `⏳ **${p.name}** ran out of time — no character exchange`, 'timeout');
+      this.theaterSwap(pi);
       return true;
     }
     const t = this.turn;
@@ -1135,6 +1253,7 @@ class Game {
       if (Math.max(0, ...Object.values(byColor)) + (haunted ? 1 : 0) >= 3) add('Điện Capitol', 'Capitol', 3);
     }
     if (p.hand.some((c) => c.key === 'secretvault')) add('Kho bí mật', 'Secret Vault', 3);
+    add('Bảo tàng', 'Museum', p.city.reduce((s, c) => s + (c.under ? c.under.length : 0), 0));
     const extra = extras.reduce((s, e) => s + e.pts, 0);
     return { base, colorBonus, completeBonus, extra, extras, total: base + colorBonus + completeBonus + extra };
   }
@@ -1158,7 +1277,7 @@ class Game {
       case 'takeGold': return this.takeGold(pi);
       case 'drawCards': return this.drawCards(pi);
       case 'keepCard': return this.keepCard(pi, Number(a.cardId));
-      case 'build': return this.build(pi, Number(a.cardId));
+      case 'build': return this.build(pi, Number(a.cardId), a);
       case 'income': return this.income(pi, a);
       case 'ability': return this.ability(pi, a);
       case 'threat': return this.resolveThreat(pi, !!a.pay);
@@ -1166,6 +1285,9 @@ class Game {
       case 'give': return this.seerGive(pi, Number(a.cardId));
       case 'laboratory': return this.laboratory(pi, Number(a.cardId));
       case 'smithy': return this.smithy(pi);
+      case 'museum': return this.museum(pi, Number(a.cardId));
+      case 'armory': return this.armory(pi, Number(a.target), Number(a.cardId));
+      case 'theater': return this.theaterSwap(pi, a);
       case 'endTurn': return this.endTurn(pi);
       default: fail('Hành động không hợp lệ');
     }
@@ -1179,7 +1301,8 @@ class Game {
       id: p.id, name: p.name, isBot: p.isBot, gold: p.gold,
       handCount: p.hand.length,
       citySize: this.citySize(p),
-      city: p.city,
+      // Lá dưới Bảo tàng úp → chỉ gửi số lượng
+      city: p.city.map((c) => (c.under ? { ...c, under: c.under.length } : c)),
       chars: p.chars.filter((r) => i === me || ended || this.revealed[r]),
       hasCrown: i === this.crown,
     }));
@@ -1221,6 +1344,8 @@ class Game {
       history: this.history,
       lastRound: this.lastRound || null,
       faceUp: this.draft ? this.draft.faceUp : [],
+      // Nhà hát: chủ Nhà hát đang chọn đổi nhân vật với ai (targets: những người có nhân vật)
+      theater: this.theater ? { pi: this.theater.pi, targets: this.theaterTargets(this.theater.pi) } : null,
     };
     if (this.phase === 'draft') {
       const d = this.draft;
@@ -1240,7 +1365,7 @@ class Game {
       view.turn = {
         rank: t.rank, key: t.key, pi: t.pi, actionTaken: t.actionTaken, abilityUsed: t.abilityUsed,
         incomeTaken: t.incomeTaken, builds: t.builds, maxBuilds: t.maxBuilds,
-        labUsed: t.labUsed, smithyUsed: t.smithyUsed,
+        labUsed: t.labUsed, smithyUsed: t.smithyUsed, museumUsed: t.museumUsed,
         drawn: mine ? t.drawn : null, keepLeft: t.keepLeft,
         choosing: !!t.drawn,
         bewitched: t.bewitched, witched: t.witched, threat: t.threat, beauty: t.beauty,
@@ -1255,7 +1380,15 @@ class Game {
         view.costs = {};
         for (const c of p.hand) {
           const info = this.buildInfo(me, c);
-          view.costs[c.id] = { cost: info.cost, why: info.why, borrow: info.borrow };
+          const e = view.costs[c.id] = { cost: info.cost, why: info.why, borrow: info.borrow };
+          // Trả thay vàng (chỉ gửi khi xây được theo cách đó): destroy — id công trình của mình phá để xây miễn phí
+          // (Giàn giáo; xây Nghĩa trang: mọi công trình); den — Hang trộm: bỏ tối đa den lá thay vàng
+          const ds = p.city.filter((d) => d.key === 'framework' || c.key === 'necropolis');
+          if (ds.length && !this.buildInfo(me, c, { destroy: ds[0] }).why) e.destroy = ds.map((d) => d.id);
+          if (c.key === 'thievesden') {
+            const n = Math.min(this.buildCost(p, c), p.hand.length - 1);
+            if (n > 0 && !this.buildInfo(me, c, { discards: p.hand.filter((x) => x !== c).slice(0, n) }).why) e.den = n;
+          }
         }
         // Các mục tiêu hợp lệ cho kỹ năng (client chỉ hiển thị)
         view.targets = {
@@ -1273,6 +1406,7 @@ class Game {
         };
         if (t.key === 'warlord') view.destroyable = list((ti, c) => this.destroyCost(me, ti, c));
         if (t.key === 'marshal') view.seizable = list((ti, c) => this.seizeCost(me, ti, c));
+        if (this.has(p, 'armory')) view.armory = list((ti, c) => (this.armoryOk(ti, c) ? 0 : null));
         if (t.key === 'diplomat') {
           // Mỗi công trình của người khác: các công trình của mình đổi được + tiền chênh lệch
           view.swappable = [];

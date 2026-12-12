@@ -7,6 +7,13 @@ import { Room, limiter, iceServers, cleanId, CODE_RE } from '../server/room.js';
 import { cardsData } from '../server/cards.js';
 
 const BR_TYPES = { '.wasm': 'application/wasm', '.js': 'application/javascript' };
+const LIST_DEBOUNCE = 2000; // ms: gộp các thay đổi mục danh sách phòng (thêm bot, đổi tuỳ chọn liên tiếp) thành 1 lần báo LobbyDO
+// shortcut: mục không được gỡ (DO khởi động lại đúng lúc đang chờ báo) sẽ tự bỏ sau 6 giờ; cần chính xác hơn thì RoomDO báo lại định kỳ
+const LIST_TTL = 6 * 3600 * 1000;
+const lobby = (env) => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+// /rooms.json giữ 5 giây trong isolate (mỗi người ở trang chủ hỏi 10 giây/lần) → ít request tới LobbyDO.
+// Biến trong isolate thay cho Cache API: chạy cả ở *.workers.dev lẫn wrangler dev
+let roomsCache = { at: 0, body: '[]' };
 
 export default {
   async fetch(req, env) {
@@ -23,6 +30,10 @@ export default {
     }
     if (url.pathname === '/cards.json') return Response.json(cardsData());
     if (url.pathname === '/ice.json') return Response.json(iceServers(env));
+    if (url.pathname === '/rooms.json') {
+      if (Date.now() - roomsCache.at > 5000) roomsCache = { at: Date.now(), body: JSON.stringify(await lobby(env).list()) };
+      return new Response(roomsCache.body, { headers: { 'Content-Type': 'application/json' } });
+    }
     if (url.pathname === '/ws') {
       const code = String(url.searchParams.get('room') || '').toUpperCase();
       if (!CODE_RE.test(code) || !cleanId(url.searchParams.get('id'))) return new Response('Bad room', { status: 400 });
@@ -44,6 +55,8 @@ export class RoomDO extends DurableObject {
       const s = await ctx.storage.get('room');
       this.saved = !!s;
       this.room = s ? Room.fromJSON(JSON.parse(s), this.cfg) : null;
+      // Mục LobbyDO đang giữ cho phòng này = mục của phòng đã lưu (đã báo trước khi DO ngủ); chưa có phòng: chưa rõ → báo lần đầu
+      this.listed = s ? JSON.stringify(this.room.listing()) : undefined;
       this.alarmAt = await ctx.storage.getAlarm();
       // Vừa khởi động lại (deploy): kết nối cũ đã mất → ai không còn WebSocket thì coi là offline, hẹn dọn phòng nếu không ai quay lại
       if (this.room) {
@@ -107,6 +120,9 @@ export class RoomDO extends DurableObject {
   async save() {
     const r = this.room;
     const st = this.ctx.storage;
+    this.code = r.code;
+    // Mục danh sách phòng đổi → hẹn báo LobbyDO (setTimeout giữ DO thức tới lúc báo)
+    if (JSON.stringify(r.alive() ? r.listing() : null) !== this.listed && !this.listTimer) this.listTimer = setTimeout(() => this.relist(), LIST_DEBOUNCE);
     if (!r.alive()) {
       this.room = null;
       if (this.saved || this.alarmAt) { await st.deleteAlarm(); await st.deleteAll(); }
@@ -119,5 +135,38 @@ export class RoomDO extends DurableObject {
     // Mốc đã qua (vd. đang trong alarm): hẹn sau hiện tại 20ms — alarm đặt trùng/trước giờ alarm đang chạy bị xóa khi nó xong
     if (t) t = Math.max(t, Date.now() + 20);
     if (t !== this.alarmAt) { this.alarmAt = t; await (t ? st.setAlarm(t) : st.deleteAlarm()); }
+  }
+
+  // Báo LobbyDO mục hiện tại (null = gỡ) nếu khác lần báo trước; lỗi thì lần lưu sau báo lại
+  async relist() {
+    this.listTimer = null;
+    const item = this.room ? this.room.listing() : null;
+    const s = JSON.stringify(item);
+    if (s === this.listed) return;
+    this.listed = s;
+    try { await lobby(this.env).update(this.code, item); } catch (e) { this.listed = undefined; console.error('Báo danh sách phòng lỗi:', e); }
+  }
+}
+
+// Danh sách phòng đang chờ người (GET /rooms.json): 1 DO duy nhất (idFromName('lobby')), mỗi phòng 1 khoá trong SQLite.
+// RoomDO chỉ gọi update() khi mục của phòng thật sự đổi → mỗi lần gọi ghi đúng 1 dòng
+export class LobbyDO extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => { this.rooms = await ctx.storage.list(); }); // mã → { ...mục, at: lúc vào danh sách }
+  }
+
+  async update(code, item) {
+    if (!item) { if (this.rooms.delete(code)) await this.ctx.storage.delete(code); return; }
+    const v = { ...item, at: this.rooms.get(code)?.at || Date.now() };
+    this.rooms.set(code, v);
+    await this.ctx.storage.put(code, v);
+  }
+
+  // Tối đa 30 phòng, mới vào danh sách trước; bỏ mục quá LIST_TTL
+  list() {
+    const old = Date.now() - LIST_TTL;
+    for (const [k, v] of this.rooms) if (v.at < old) { this.rooms.delete(k); this.ctx.storage.delete(k); }
+    return [...this.rooms.values()].sort((a, b) => b.at - a.at).slice(0, 30).map(({ at, ...item }) => item);
   }
 }
