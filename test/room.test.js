@@ -92,6 +92,54 @@ test('vào phòng lỗi: không có phòng / đã bắt đầu / đủ người 
   assert.equal(r.hostId, 'a');
 });
 
+test('khoá bàn / mật khẩu: chặn người mới, người trong phòng vẫn vào lại; mật khẩu không bao giờ gửi cho client', () => {
+  const { r, out, last } = makeRoom();
+  r.handle('a', 'create', { name: 'An' });
+  r.handle('b', 'join', { name: 'Bình' });
+  r.handle('b', 'setOption', { locked: true, password: 'x' }); // không phải chủ phòng → bỏ qua
+  assert.deepEqual([r.options.locked, r.options.password], [false, '']);
+  r.handle('a', 'setOption', { locked: 'yes', password: 123 }); // sai kiểu → bỏ qua
+  assert.deepEqual([r.options.locked, r.options.password], [false, '']);
+  r.handle('a', 'setOption', { password: `  ${'m'.repeat(40)}  ` });
+  assert.equal(r.options.password, 'm'.repeat(32));
+  assert.deepEqual(last('b', 'state').data.room.options.hasPassword, true);
+  assert.ok(!('password' in last('b', 'state').data.room.options));
+
+  for (const pw of [undefined, '', 'M'.repeat(32), ` ${'m'.repeat(32)}`, { toString: () => 'm'.repeat(32) }]) {
+    r.handle('c', 'join', { name: 'Chi', password: pw });
+    assert.deepEqual(last('c', 'errorMsg').data, { vi: 'Sai mật khẩu', en: 'Wrong password' });
+    assert.equal(last('c', 'state').data.room, null);
+  }
+  r.handle('c', 'join', { name: 'Chi', password: 'm'.repeat(32) });
+  assert.equal(r.members.length, 3);
+
+  r.handle('a', 'setOption', { locked: true, password: '' });
+  assert.deepEqual(last('a', 'state').data.room.options.locked, true);
+  assert.deepEqual(last('a', 'state').data.room.options.hasPassword, false);
+  r.handle('d', 'join', { name: 'Dũng' });
+  assert.deepEqual(last('d', 'errorMsg').data, { vi: 'Bàn đã khoá', en: 'This table is locked' });
+  assert.equal(last('d', 'state').data.room, null);
+  r.disconnect('c');
+  r.handle('c', 'join', { name: 'Chi' }); // đã ở trong phòng → vào lại dù khoá
+  assert.ok(r.me('c').online);
+
+  r.handle('a', 'setOption', { locked: false, password: 'pw' });
+  r.handle('a', 'start');
+  r.handle('c', 'leave'); // rời giữa ván (bot thay) → coi như người mới
+  r.game.phase = 'ended';
+  r.handle('a', 'backToLobby');
+  r.handle('c', 'join', { name: 'Chi' });
+  assert.equal(last('c', 'errorMsg').data.en, 'Wrong password');
+  r.handle('c', 'join', { name: 'Chi', password: 'pw' });
+  assert.ok(r.me('c').online && !r.me('c').isBot);
+
+  // Mật khẩu không có trong tin gửi đi lẫn trong log ván
+  const sent = JSON.stringify(out);
+  assert.ok(!sent.includes('m'.repeat(32) + '"') && !sent.includes('"pw"'));
+  const limited = limiter();
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(() => limited('join')), [false, false, false, false, false, true]);
+});
+
 test('rời giữa ván → bot chơi thay, chủ phòng chuyển; người thật cuối cùng rời → phòng hết', () => {
   const { r, last } = makeRoom();
   r.handle('a', 'create', { name: 'An' });

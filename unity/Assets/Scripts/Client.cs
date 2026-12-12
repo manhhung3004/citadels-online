@@ -27,7 +27,7 @@ public class Client : MonoBehaviour
     static string T(string vi, string en) => En ? en : vi;
 
     readonly Net net = new Net();
-    readonly string id = Guid.NewGuid().ToString("N");
+    string id; // id người chơi cố định trên máy này (PlayerPrefs): F5 / mở lại trang vẫn là người đó → vào lại đúng bàn
     readonly List<(RectTransform label, int pi)> seats = new List<(RectTransform, int)>();
     Table table;
     Canvas canvas;
@@ -60,6 +60,9 @@ public class Client : MonoBehaviour
     bool askPop;
     // Biểu cảm nhanh: bảng chọn đang mở; khung để bong bóng bám theo (ô của mình, hàng phòng chờ — dựng lại mỗi lần vẽ)
     bool emotePick;
+    // Bàn có mật khẩu: mã bàn đang định vào + mật khẩu gửi kèm "join"; needPass = hiện ô mật khẩu ở trang đầu
+    string joinCode, joinPass = "";
+    bool needPass;
     int payCard; // lá đang chọn cách trả (Giàn giáo / Nghĩa trang / Hang trộm)
     // Link mời: mã phòng đọc từ ?room= lúc mở trang (đọc 1 lần rồi xoá khỏi thanh địa chỉ); khung mời trong phòng chờ + mã QR
     string invited, qrFor;
@@ -105,6 +108,8 @@ public class Client : MonoBehaviour
         Anim.Hud = canvas;
         Fit();
         nick = PlayerPrefs.GetString("citadels-name", "");
+        id = PlayerPrefs.GetString("citadels-id", "");
+        if (id.Length != 32) { id = Guid.NewGuid().ToString("N"); PlayerPrefs.SetString("citadels-id", id); }
         avatar = PlayerPrefs.GetString("citadels-avatar", AVATARS[UnityEngine.Random.Range(0, AVATARS.Length)]);
         En = PlayerPrefs.GetInt("citadels-en", 0) == 1;
         invited = Invite.RoomFromUrl();
@@ -115,7 +120,9 @@ public class Client : MonoBehaviour
 #else
         server = "ws://localhost:3000";
 #endif
+        string last = PlayerPrefs.GetString("citadels-room", "");
         if (invited != null && nick != "") { opened = false; Connect(invited, "join"); invited = null; }
+        else if (invited == null && CODE_RE.IsMatch(last)) { opened = false; Connect(last, "hello"); } // F5 / mở lại trang: vào lại bàn đang ngồi
         Render();
     }
 
@@ -187,6 +194,7 @@ public class Client : MonoBehaviour
     void Connect(string code, string ev)
     {
         room = code;
+        PlayerPrefs.SetString("citadels-room", code);
         pendingEv = ev;
         online = false;
         net.Connect($"{server.TrimEnd('/')}/ws?room={code}&id={id}");
@@ -197,6 +205,7 @@ public class Client : MonoBehaviour
         if (online) { Emit("leave"); return; } // server trả state room = null → OnState đóng kết nối
         net.Close();
         room = null;
+        PlayerPrefs.DeleteKey("citadels-room");
         retryAt = -1;
         Render();
     }
@@ -207,7 +216,7 @@ public class Client : MonoBehaviour
         {
             online = opened = true;
             nextPing = Time.unscaledTime + 30;
-            Emit(pendingEv, pendingEv == "hello" ? null : new JObject { ["name"] = nick, ["avatar"] = avatar });
+            Emit(pendingEv, pendingEv == "hello" ? null : new JObject { ["name"] = nick, ["avatar"] = avatar, ["password"] = joinPass });
             pendingEv = "hello"; // nối lại sau này chỉ cần chào
             return;
         }
@@ -227,7 +236,11 @@ public class Client : MonoBehaviour
         switch ((string)msg["ev"])
         {
             case "state": OnState(data); break;
-            case "errorMsg": Toast((string)data?[En ? "en" : "vi"]); Sfx.Play("error"); break;
+            case "errorMsg":
+                Toast((string)data?[En ? "en" : "vi"]);
+                Sfx.Play("error");
+                if ((string)data?["vi"] == "Sai mật khẩu") needPass = true; // trang đầu hiện ô mật khẩu, giữ sẵn mã bàn
+                break;
             case "emote": OnEmote((string)data?["id"], (string)data?["key"]); break;
             case "voice:peers": case "voice:signal": Voice.Handle(m); break; // tín hiệu WebRTC: chuyển nguyên văn cho jslib
         }
@@ -236,6 +249,7 @@ public class Client : MonoBehaviour
     void OnState(JObject data)
     {
         roomInfo = data?["room"] as JObject;
+        if (roomInfo != null) { needPass = false; joinCode = null; } // đã vào bàn
         Voice.Sync(roomInfo?["members"]); // dọn kết nối tới người đã rời thoại; nối lại server thì tự vào lại thoại
         var prev = game;
         game = data?["game"] as JObject;
@@ -244,7 +258,9 @@ public class Client : MonoBehaviour
         {
             // bị mời ra / tự rời / phòng không còn → về trang chủ
             net.Close();
+            joinCode = room; // bị từ chối (sai mật khẩu…) → trang đầu điền sẵn mã để thử lại
             room = null;
+            PlayerPrefs.DeleteKey("citadels-room"); // rời / bị mời ra / bàn không còn: F5 không vào lại nữa
             online = false;
             retryAt = -1;
             sheet = null;
@@ -539,7 +555,7 @@ public class Client : MonoBehaviour
         // Danh sách phòng đang chờ: màn ngang bên phải khung, màn dọc bên dưới; màn thấp thì thu cả 2 cho vừa
         bool side = W > H;
         float lw = side ? Mathf.Min(420, W - pw - 36) : pw, fit = Mathf.Min(1, (H - 90) / (side ? 476f : 476 + 12 + RoomList.H));
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, (side ? -(lw + 12) / 2 : 0) * fit, (side ? 0 : (RoomList.H + 12) / 2 - 20) * fit, pw, 476);
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, (side ? -(lw + 12) / 2 : 0) * fit, (side ? 0 : (RoomList.H + 12) / 2 - 20) * fit, pw, 476 + (needPass ? 62 : 0));
         p.localScale = Vector3.one * fit;
         var col = Ui.Column(p, 14, 28);
         Ui.Label(col, "Citadels", 44, Ui.Gold, true).Size(iw, 60);
@@ -561,7 +577,13 @@ public class Client : MonoBehaviour
         Mark();
         var nameIn = Ui.TextInput(col, T("Tên của bạn", "Your name"), nick).Size(iw, 48);
         var serverIn = Ui.TextInput(col, "ws://…", server).Size(iw, 48);
-        var codeIn = Ui.TextInput(col, T("Mã phòng (4 ký tự)", "Room code (4 letters)"), invited ?? "").Size(iw, 48);
+        var codeIn = Ui.TextInput(col, T("Mã phòng (4 ký tự)", "Room code (4 letters)"), invited ?? joinCode ?? "").Size(iw, 48);
+        InputField passIn = null;
+        if (needPass)
+        {
+            passIn = Ui.TextInput(col, T("Mật khẩu bàn", "Table password"), "").Size(iw, 48);
+            passIn.contentType = InputField.ContentType.Password;
+        }
         var row = Ui.Row(col, 12).Size(iw, 50);
         void Remember()
         {
@@ -583,13 +605,25 @@ public class Client : MonoBehaviour
             Remember();
             opened = false;
             invited = null;
+            joinPass = passIn ? passIn.text : "";
             Connect(code, "join");
             Render();
         }, Ui.Cream).Size((iw - 12) / 2, 50);
         RoomList.Server = server;
         var lp = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, (side ? (pw + 12) / 2 : 0) * fit, (side ? 0 : -(476 + 12) / 2 - 20) * fit, lw, side ? 476 : RoomList.H);
         lp.localScale = Vector3.one * fit;
-        RoomList.Build(lp, lw, En, code => { Remember(); opened = false; invited = null; Connect(code, "join"); Render(); });
+        RoomList.Mine = PlayerPrefs.GetString("citadels-room", "");
+        RoomList.Build(lp, lw, En, (code, hasPw) =>
+        {
+            Remember();
+            opened = false;
+            invited = null;
+            if (code == RoomList.Mine) { Connect(code, "hello"); Render(); return; } // bàn của mình: vào lại, không cần mật khẩu
+            if (hasPw) { joinCode = code; needPass = true; Render(); return; } // hiện ô mật khẩu, mã điền sẵn
+            joinPass = "";
+            Connect(code, "join");
+            Render();
+        });
     }
 
     void Lobby()
@@ -600,7 +634,7 @@ public class Client : MonoBehaviour
         var o = roomInfo["options"] as JObject ?? new JObject();
         bool custom = (string)o["castMode"] == "custom";
         float iw = LobbyW - 50;
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, LobbyW, 150 + members.Count * 40 + 4 * 46 + (custom ? 150 : 0));
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, LobbyW, 150 + members.Count * 40 + (host ? 6 : 5) * 46 + (custom ? 150 : 0));
         var col = Ui.Column(p, 6, 20);
         Ui.Label(col, T("Mã phòng ", "Room code ") + $"<color=#ffd987><b>{room}</b></color>", 24, Ui.Cream).Size(iw, 40);
         foreach (var m in members)
@@ -622,6 +656,24 @@ public class Client : MonoBehaviour
         if (custom) CastGrid(col, host, o);
         OptRow(col, host, T("Tốc độ bot", "Bot speed"), "botSpeed", o["botSpeed"], (T("Chậm", "Slow"), "slow"), (T("Vừa", "Normal"), "normal"), (T("Nhanh", "Fast"), "fast"));
         OptRow(col, host, T("Danh sách", "Listing"), "private", o["private"] ?? new JValue(false), (T("Công khai", "Public"), false), (T("Riêng tư", "Private"), true));
+        OptRow(col, host, T("Người mới", "Newcomers"), "locked", o["locked"] ?? new JValue(false), (T("Cho vào", "Allowed"), false), (T("Khoá bàn", "Locked"), true));
+        bool hasPass = (bool?)o["hasPassword"] == true;
+        if (host)
+        {
+            var pr = Ui.Row(col, 6).Size(iw, 40);
+            Ui.Label(pr, T("Mật khẩu", "Password"), 14, Ui.Muted, false, TextAnchor.MiddleLeft).Size(86, 40);
+            if (hasPass)
+            {
+                Ui.Label(pr, T("Đã đặt mật khẩu", "Password set"), 14, Ui.GoldHi).Size(iw - 208, 36);
+                Ui.Btn(pr, T("Bỏ", "Remove"), () => Emit("setOption", new JObject { ["password"] = "" }), Ui.FieldBg, Ui.Cream, 13).Size(110, 36);
+            }
+            else
+            {
+                var pin = Ui.TextInput(pr, T("Đặt mật khẩu…", "Set a password…"), "").Size(iw - 178, 36);
+                Ui.Btn(pr, T("Đặt", "Set"), () => { var pw = pin.text.Trim(); if (pw != "") Emit("setOption", new JObject { ["password"] = pw }); }, Ui.Gold, Ui.Ink, 13).Size(80, 36);
+            }
+        }
+        else if (hasPass) Ui.Label(col, T("Bàn có mật khẩu", "Password-protected table"), 14, Ui.Muted).Size(iw, 40);
         var bar = Ui.Row(col, 12).Size(iw, 48);
         if (host)
         {

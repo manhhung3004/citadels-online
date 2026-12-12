@@ -33,8 +33,9 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 // Dữ liệu công trình (k8s dùng làm health check)
 app.get('/cards.json', (req, res) => res.json(cardsData()));
 app.get('/ice.json', (req, res) => res.json(iceServers(process.env)));
-// Phòng đang chờ người (trang chủ): mới tạo trước — Map giữ thứ tự thêm vào
-app.get('/rooms.json', (req, res) => res.json([...rooms.values()].reverse().map((r) => r.listing()).filter(Boolean).slice(0, 30)));
+// Danh sách phòng (trang chủ): phòng chờ trước rồi tới bàn đang chơi, trong mỗi nhóm mới tạo trước — Map giữ thứ tự thêm vào, sort ổn định
+app.get('/rooms.json', (req, res) => res.json([...rooms.values()].reverse().map((r) => r.listing()).filter(Boolean)
+  .sort((a, b) => (a.status === 'playing') - (b.status === 'playing')).slice(0, 30)));
 const server = http.createServer(app);
 // Gói từ client tối đa 64KB. Nén WebSocket bật qua WS_COMPRESS=1 (bớt băng thông nhưng tốn CPU — máy chủ yếu thì để tắt)
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024, perMessageDeflate: process.env.WS_COMPRESS === '1' ? { threshold: 2048 } : false });

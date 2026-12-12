@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Tính năng — giữ bàn khi F5, danh sách bàn đang chơi, khoá bàn, mật khẩu
+- F5 / mở lại trang: tự vào lại đúng bàn đang ngồi (id người chơi lưu cố định trên máy, nhớ mã bàn; rời / bị mời ra / bàn không còn thì quên).
+- Danh sách bàn trên trang đầu có cả bàn đang chơi; nhãn Đang chờ / Đang chơi, Khoá, Mật khẩu; bàn của mình có nút Vào lại.
+- Chủ phòng: Khoá bàn (không cho người mới vào, người cũ vẫn vào lại được) và đặt / bỏ mật khẩu; người vào bàn có mật khẩu nhập ở trang đầu. Server không bao giờ gửi mật khẩu ra client (chỉ `hasPassword`), giới hạn 5 lần `join` / 10 giây mỗi kết nối.
+
 ### Tính năng — link mời, sảnh danh sách phòng, 6 công trình tím 2016, ngày–đêm + nhạc nền
 - Link mời: nút Mời bạn trong phòng chờ (mã QR, Chép link, Chia sẻ trên điện thoại); mở `…/?room=ABCD` là vào thẳng phòng (chưa có tên thì điền sẵn mã).
 - Sảnh: trang đầu có danh sách phòng đang chờ người (`/rooms.json`; Cloudflare dùng thêm Durable Object `LobbyDO` làm sổ phòng); chủ phòng chọn Công khai / Riêng tư.

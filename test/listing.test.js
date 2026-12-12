@@ -12,10 +12,30 @@ function lobby() {
 test('phòng chờ có người thật → hiện đủ trường, không có id', () => {
   const r = lobby();
   r.handle('a', 'addBot');
-  assert.deepEqual(r.listing(), { code: 'K7QX', host: '<b>An</b>', players: 2, max: 8, target: 7, castMode: 'random', botSpeed: 'normal' });
+  const base = { code: 'K7QX', host: '<b>An</b>', players: 2, max: 8, status: 'waiting', locked: false, hasPassword: false };
+  assert.deepEqual(r.listing(), { ...base, target: 7, castMode: 'random', botSpeed: 'normal' });
   r.handle('a', 'setOption', { target: 8, botSpeed: 'fast', castMode: 'jungle' });
-  assert.deepEqual(r.listing(), { code: 'K7QX', host: '<b>An</b>', players: 2, max: 8, target: 8, castMode: 'jungle', botSpeed: 'fast' });
+  assert.deepEqual(r.listing(), { ...base, target: 8, castMode: 'jungle', botSpeed: 'fast' });
   assert.ok(!JSON.stringify(r.listing()).includes('"a"'));
+  r.handle('a', 'setOption', { locked: true, password: ' bí mật ' });
+  assert.deepEqual(r.listing(), { ...base, target: 8, castMode: 'jungle', botSpeed: 'fast', locked: true, hasPassword: true });
+  assert.ok(!JSON.stringify(r.listing()).includes('bí mật'));
+});
+
+test('bàn đang chơi → status playing (đủ người vẫn hiện); ván kết thúc → ẩn; về phòng chờ → waiting', () => {
+  const r = lobby();
+  for (let i = 0; i < 7; i++) r.handle('a', 'addBot');
+  r.handle('a', 'start');
+  assert.deepEqual(r.listing(), { code: 'K7QX', host: '<b>An</b>', players: 8, max: 8, target: 7, castMode: 'random', botSpeed: 'normal', status: 'playing', locked: false, hasPassword: false });
+  r.disconnect('a');
+  assert.equal(r.listing(), null);
+  r.handle('a', 'hello');
+  r.game.phase = 'ended';
+  assert.equal(r.listing(), null);
+  r.handle('a', 'backToLobby');
+  assert.equal(r.listing(), null); // về phòng chờ nhưng đủ 8 người
+  r.handle('a', 'kick', { id: r.members[1].id });
+  assert.equal(r.listing().status, 'waiting');
 });
 
 test('riêng tư: chỉ chủ phòng bật / tắt được, bật thì ẩn', () => {
@@ -31,12 +51,7 @@ test('riêng tư: chỉ chủ phòng bật / tắt được, bật thì ẩn', (
   assert.ok(r.listing());
 });
 
-test('đã bắt đầu / đủ người / không ai kết nối / hết người → ẩn', () => {
-  const r = lobby();
-  r.handle('a', 'addBot');
-  r.handle('a', 'start');
-  assert.equal(r.listing(), null);
-
+test('đủ người / không ai kết nối / hết người → ẩn', () => {
   const full = lobby();
   for (let i = 0; i < 7; i++) full.handle('a', 'addBot');
   assert.equal(full.members.length, full.maxPlayers());
@@ -58,8 +73,12 @@ test('đã bắt đầu / đủ người / không ai kết nối / hết ngườ
   assert.equal(off.listing(), null);
 });
 
-test('phòng lưu từ bản cũ (không có tuỳ chọn private) vẫn hiện', () => {
+test('phòng lưu từ bản cũ (không có tuỳ chọn private / locked / password) vẫn hiện', () => {
   const o = JSON.parse(JSON.stringify(lobby()));
-  delete o.options.private;
-  assert.ok(Room.fromJSON(o).listing());
+  for (const k of ['private', 'locked', 'password']) delete o.options[k];
+  const r = Room.fromJSON(o);
+  assert.equal(r.listing().locked, false);
+  assert.equal(r.listing().hasPassword, false);
+  r.handle('b', 'join', { name: 'Bình' });
+  assert.equal(r.members.length, 2);
 });

@@ -148,7 +148,7 @@ export class RoomDO extends DurableObject {
   }
 }
 
-// Danh sách phòng đang chờ người (GET /rooms.json): 1 DO duy nhất (idFromName('lobby')), mỗi phòng 1 khoá trong SQLite.
+// Danh sách phòng chờ + bàn đang chơi (GET /rooms.json): 1 DO duy nhất (idFromName('lobby')), mỗi phòng 1 khoá trong SQLite.
 // RoomDO chỉ gọi update() khi mục của phòng thật sự đổi → mỗi lần gọi ghi đúng 1 dòng
 export class LobbyDO extends DurableObject {
   constructor(ctx, env) {
@@ -163,10 +163,10 @@ export class LobbyDO extends DurableObject {
     await this.ctx.storage.put(code, v);
   }
 
-  // Tối đa 30 phòng, mới vào danh sách trước; bỏ mục quá LIST_TTL
+  // Tối đa 30 phòng: phòng chờ trước rồi tới bàn đang chơi, trong mỗi nhóm mới vào danh sách trước; bỏ mục quá LIST_TTL
   list() {
     const old = Date.now() - LIST_TTL;
     for (const [k, v] of this.rooms) if (v.at < old) { this.rooms.delete(k); this.ctx.storage.delete(k); }
-    return [...this.rooms.values()].sort((a, b) => b.at - a.at).slice(0, 30).map(({ at, ...item }) => item);
+    return [...this.rooms.values()].sort((a, b) => (a.status === 'playing') - (b.status === 'playing') || b.at - a.at).slice(0, 30).map(({ at, ...item }) => item);
   }
 }

@@ -27,7 +27,8 @@ const cleanArg = (arg) => (arg && typeof arg === 'object' ? arg : typeof arg ===
 const EMOTES = new Set(['nice', 'gg', 'oops', 'hurry', 'thanks', 'haha', 'hmm', 'wow']);
 
 // Giới hạn tần suất mỗi kết nối: tối đa max sự kiện loại ev trong ms
-const LIMITS = { chat: [5, 5000], emote: [3, 4000], action: [20, 2000], 'voice:signal': [200, 5000] };
+// join: chậm dò mật khẩu
+const LIMITS = { chat: [5, 5000], emote: [3, 4000], action: [20, 2000], join: [5, 10000], 'voice:signal': [200, 5000] };
 function limiter() {
   const hits = {};
   return (ev) => {
@@ -65,7 +66,8 @@ class Room {
     this.cfg = { turnTime: 90000, botDelay: 0, send: () => {}, ...cfg };
     this.code = code;
     this.hostId = null;
-    this.options = { target: 7, botSpeed: 'normal', castMode: 'random', chars: BASE_CAST.slice(), private: false };
+    // password: chỉ server giữ, không bao giờ gửi cho client (client nhận hasPassword)
+    this.options = { target: 7, botSpeed: 'normal', castMode: 'random', chars: BASE_CAST.slice(), private: false, locked: false, password: '' };
     this.chat = [];
     this.members = []; // { id, name, isBot, online, voice, avatar }
     this.game = null;
@@ -92,13 +94,16 @@ class Room {
     // 8 khi có nhân vật số 9 (chế độ ngẫu nhiên: 8 — bộ rút ra sẽ có số 9 khi đủ 8 người), ngược lại 7
     return this.options.castMode !== 'custom' || this.options.chars.some((k) => CHARACTERS[k].rank === 9) ? 8 : 7;
   }
-  // Mục trong danh sách phòng công khai (/rooms.json, cả 2 host): phòng chờ còn chỗ, có người thật đang kết nối,
-  // không để riêng tư; ngược lại null. Không có id người chơi.
+  // Mục trong danh sách phòng công khai (/rooms.json, cả 2 host): phòng chờ còn chỗ hoặc ván đang chơi (chưa kết thúc),
+  // có người thật đang kết nối, không để riêng tư; ngược lại null. Không có id người chơi, không có mật khẩu.
+  // players = mọi người ở bàn (kể cả bot) → người rời giữa ván (bot thay) không đổi mục, không tốn thêm lần ghi LobbyDO
   listing() {
     const o = this.options;
-    if (this.game || o.private || this.members.length >= this.maxPlayers() || !this.members.some((m) => !m.isBot && m.online)) return null;
+    const g = this.game;
+    if (o.private || (g ? g.phase === 'ended' : this.members.length >= this.maxPlayers()) || !this.members.some((m) => !m.isBot && m.online)) return null;
     const host = this.me(this.hostId);
-    return { code: this.code, host: host ? host.name : '', players: this.members.length, max: this.maxPlayers(), target: o.target, castMode: o.castMode, botSpeed: o.botSpeed };
+    return { code: this.code, host: host ? host.name : '', players: this.members.length, max: this.maxPlayers(), target: o.target, castMode: o.castMode, botSpeed: o.botSpeed,
+      status: g ? 'playing' : 'waiting', locked: !!o.locked, hasPassword: !!o.password };
   }
 
   // Xử lý 1 sự kiện từ người chơi pid (lỗi bất ngờ chỉ ghi log, không làm hỏng phòng)
@@ -120,10 +125,11 @@ class Room {
     this.syncTimer();
     this.idleSince = this.members.some((m) => !m.isBot && m.online) ? null : this.idleSince || Date.now();
     this.dirty = true;
+    const { password, ...opts } = this.options;
     const pub = {
       code: this.code,
       hostId: this.hostId,
-      options: this.options,
+      options: { ...opts, locked: !!opts.locked, hasPassword: !!password },
       chat: this.chat.slice(-50),
       members: this.members.map((m) => ({ id: m.id, name: m.name, isBot: m.isBot, online: m.isBot || !!m.online, voice: m.voice || null, avatar: m.avatar || '' })),
       started: !!this.game,
@@ -232,12 +238,14 @@ const HANDLERS = {
     r.broadcast();
   },
 
-  join(r, pid, { name, avatar }) {
+  join(r, pid, { name, avatar, password }) {
     const fail = (vi, en) => { r.err(pid, vi, en); r.send(pid, 'state', NO_ROOM(pid)); };
     if (!r.alive()) return fail('Không tìm thấy phòng', 'Room not found');
     const m = r.me(pid);
-    if (m && !m.isBot) m.online = true;
+    if (m && !m.isBot) m.online = true; // người đang trong phòng: luôn vào lại được, bỏ qua khoá / mật khẩu
     else {
+      if (r.options.locked) return fail('Bàn đã khoá', 'This table is locked');
+      if (r.options.password && password !== r.options.password) return fail('Sai mật khẩu', 'Wrong password');
       if (r.game) return fail('Phòng đã bắt đầu chơi', 'This room has already started');
       if (m) r.removeMember(pid); // đã rời ván trước (bot chơi thay) → vào lại như người mới
       if (r.members.length >= r.maxPlayers()) return fail(`Phòng đã đủ ${r.maxPlayers()} người`, `The room is full (${r.maxPlayers()} players)`);
@@ -270,7 +278,7 @@ const HANDLERS = {
     r.broadcast();
   },
 
-  setOption(r, pid, { target, botSpeed, chars, castMode, private: priv }) {
+  setOption(r, pid, { target, botSpeed, chars, castMode, private: priv, locked, password }) {
     if (r.hostId !== pid) return;
     const o = r.options;
     // Mục tiêu & bộ nhân vật chỉ đổi được ở phòng chờ; tốc độ bot đổi được cả khi đang chơi
@@ -292,6 +300,9 @@ const HANDLERS = {
     }
     if (Object.hasOwn(BOT_SPEEDS, botSpeed)) o.botSpeed = botSpeed;
     if (typeof priv === 'boolean') o.private = priv; // riêng tư: không hiện trong danh sách phòng
+    // Khoá bàn / mật khẩu ('' = không có): chỉ chặn người mới vào, đổi được cả khi đang chơi
+    if (typeof locked === 'boolean') o.locked = locked;
+    if (typeof password === 'string') o.password = password.trim().slice(0, 32);
     r.broadcast();
   },
 
