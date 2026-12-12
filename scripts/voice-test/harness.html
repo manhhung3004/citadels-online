@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Voice harness</title>
+<script>
+// Giả lập Emscripten tối thiểu để chạy CitadelsVoice.jslib ngoài Unity: con trỏ = khoá trong Map
+var Module = {};
+var LibraryManager = { library: {} };
+function mergeInto(lib, obj) { Object.assign(lib, obj); }
+var heap = new Map(), nextPtr = 8;
+function _malloc(n) { var p = nextPtr; nextPtr += n + 8; return p; }
+function lengthBytesUTF8(s) { return new TextEncoder().encode(s).length; }
+function stringToUTF8(s, p) { heap.set(p, s); }
+function UTF8ToString(p) { return heap.get(p); }
+function str(s) { var n = lengthBytesUTF8(s) + 1, p = _malloc(n); stringToUTF8(s, p, n); return p; } // C# → JS
+function take(p) { var s = heap.get(p); heap.delete(p); return s; } // JS → C# (C# tự giải phóng)
+</script>
+<script src="CitadelsVoice.jslib"></script>
+<script>
+var L = LibraryManager.library;
+var CV = L.$CV; // Emscripten sinh `var CV = {...}`
+// Vai trò của Client.cs: chuyển voice:* cho jslib, Sync(room.members) mỗi state (chỉ khi đang bật), Poll mỗi khung hình
+var T = { state: null, voice: null, mic: null };
+T.connect = function (room, id, ev, name) {
+  return new Promise(function (res, rej) {
+    var ws = (Module.citadelsWs = new WebSocket('ws://' + location.host + '/ws?room=' + room + '&id=' + id));
+    ws.onopen = function () { ws.send(JSON.stringify({ ev: ev, data: ev === 'hello' ? {} : { name: name } })); };
+    ws.onmessage = function (e) {
+      if (e.data === 'pong') return;
+      var m = JSON.parse(e.data);
+      if (m.ev === 'voice:peers' || m.ev === 'voice:signal') L.CitadelsVoiceSignal(str(e.data));
+      if (m.ev === 'state') {
+        T.state = m.data;
+        if (T.voice && T.voice.on) L.CitadelsVoiceSync(str(JSON.stringify(m.data.room ? m.data.room.members : null)));
+        if (m.data.room) res(m.data.room.members.length);
+      }
+    };
+    ws.onerror = function () { rej(new Error('ws error')); };
+  });
+};
+T.reconnect = function (room, id) {
+  var old = Module.citadelsWs;
+  old.onclose = null;
+  old.close();
+  return T.connect(room, id, 'hello');
+};
+T.bye = function () { var ws = Module.citadelsWs; if (ws && ws.readyState === 1) ws.send(JSON.stringify({ ev: 'leave', data: {} })); };
+setInterval(function () {
+  var p = L.CitadelsVoiceState();
+  if (p) T.voice = JSON.parse(take(p));
+  if (CV.stream) T.mic = CV.stream;
+}, 30);
+T.info = function () {
+  var peers = [];
+  if (CV.peers) CV.peers.forEach(function (p, id) {
+    var tr = p.audio && p.audio.srcObject && p.audio.srcObject.getAudioTracks();
+    peers.push({ id: id, conn: p.pc.connectionState, track: !!(tr && tr.length && tr[0].readyState === 'live'), playing: !!(p.audio && !p.audio.paused) });
+  });
+  return {
+    voice: T.voice, peers: peers, audios: document.querySelectorAll('audio').length,
+    mic: T.mic ? T.mic.getAudioTracks()[0].readyState : null, ctx: CV.ctx ? CV.ctx.state : null,
+    members: T.state && T.state.room ? T.state.room.members.map(function (m) { return { id: m.id, voice: m.voice, online: m.online }; }) : null
+  };
+};
+// Đếm số mẫu (mỗi 100ms) danh sách đang nói có id
+T.sample = function (id, ms) {
+  return new Promise(function (res) {
+    var n = 0, hits = 0, t = setInterval(function () {
+      n++;
+      if (T.voice && T.voice.speaking.indexOf(id) >= 0) hits++;
+    }, 100);
+    setTimeout(function () { clearInterval(t); res({ samples: n, hits: hits }); }, ms);
+  });
+};
+</script>
+<body>harness</body>

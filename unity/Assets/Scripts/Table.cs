@@ -47,6 +47,45 @@ public class Table : MonoBehaviour
     Transform center; // tượng nhân vật đang được gọi, đứng giữa bàn
     string centerKey;
     Transform bank, deck, deckTop, showcase; // ngân khố, chồng bài úp (xu / bài bay ra từ đây), bàn bày sẵn khi chưa vào ván
+    Transform podium; // bục vinh danh lúc kết thúc ván (giữa bàn)
+    string podiumSig;
+
+    // Kết thúc ván: bục 1-2-3 (vàng / bạc / đồng) giữa bàn, tượng theo avatar của 3 người đứng đầu, pháo giấy.
+    // top = null → dọn bục. Ngân khố / chồng bài cất đi cho thoáng
+    public void Podium(List<(string key, int rank)> top)
+    {
+        string sig = top == null ? null : string.Join(",", top.Select(t => t.key));
+        if (sig == podiumSig) return;
+        podiumSig = sig;
+        if (podium) Destroy(podium.gameObject);
+        bank.gameObject.SetActive(top == null);
+        deck.gameObject.SetActive(top == null);
+        if (top == null) return;
+        podium = new GameObject("podium").transform;
+        podium.SetParent(transform, false);
+        // hạng 1 giữa cao nhất, hạng 2 bên trái, hạng 3 bên phải (nhìn từ chỗ mình ngồi)
+        var steps = new[] { (x: 0f, h: 0.5f, col: Ui.Hex("#e8b54f")), (x: -0.95f, h: 0.34f, col: Ui.Hex("#c9ced6")), (x: 0.95f, h: 0.22f, col: Ui.Hex("#c07a3a")) };
+        for (int i = 0; i < Mathf.Min(3, top.Count); i++)
+        {
+            var s = steps[i];
+            var step = Part(podium, PrimitiveType.Cube, s.col, new Vector3(s.x, s.h / 2, 0), new Vector3(0.85f, s.h, 0.85f)).transform;
+            var f = Figure(podium, top[i].key, top[i].rank, i == 0 ? 1.1f : 0.9f);
+            f.localPosition = new Vector3(s.x, s.h, 0);
+            Anim.Rise(step, i * 0.25f, 0.5f);
+            Anim.Rise(f, 0.3f + i * 0.25f, 0.6f);
+        }
+        StartCoroutine(Confetti(podium.position + Vector3.up * 1.2f));
+    }
+
+    System.Collections.IEnumerator Confetti(Vector3 at)
+    {
+        Color[] cols = { Ui.GoldHi, Ui.Hex("#d23a4a"), Ui.Hex("#3c78d0"), Ui.Hex("#36985a"), Ui.Hex("#c58bff") };
+        for (int k = 0; k < 5; k++)
+        {
+            foreach (var c in cols) Anim.Puff(at + Random.insideUnitSphere * 0.4f, c, 6, 2.2f, 2.6f, 0.06f, 1.8f);
+            yield return new WaitForSeconds(0.45f);
+        }
+    }
     static readonly List<Transform> spinners = new List<Transform>(); // cánh cối xay gió / bánh xe nước
     static Material baseMat;
     static Mesh smooth;
@@ -242,6 +281,7 @@ public class Table : MonoBehaviour
         }
         Anchors.Clear();
         Showcase(g == null);
+        if (g == null || (string)g["phase"] != "ended") Podium(null);
         if (g != null) Deck((int?)g["deckCount"] ?? 0);
         // Ai mất xu / bài trong lần đổi này (bị trộm, đổi bài…): xu / bài của người được nhận bay từ chỗ người đó, không thì
         // từ ngân khố / chồng bài. Mất xu mà không ai được (trả tiền xây) → xu bay về ngân khố

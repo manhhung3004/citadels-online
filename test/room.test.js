@@ -1,7 +1,7 @@
 // Phòng chơi (server/room.js) — không cần mạng: send giả ghi lại tin gửi đi, hẹn giờ gọi wake() bằng tay
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Room } = require('../server/room');
+const { Room, limiter } = require('../server/room');
 const { botAction } = require('../server/bot');
 
 function makeRoom() {
@@ -130,4 +130,34 @@ test('thoại: chỉ chuyển tín hiệu giữa 2 người cùng đang trong th
   assert.deepEqual(out.filter((m) => m.ev === 'voice:signal').map((m) => [m.pid, m.data.from]), [['b', 'a']]);
   r.handle('a', 'constructor'); // tên sự kiện lạ không làm gì
   r.handle('a', '__proto__');
+});
+
+test('biểu cảm nhanh: chuyển cho mọi người đang kết nối, không lưu vào phòng; key lạ / bot / người ngoài bỏ qua', () => {
+  const { r, out } = makeRoom();
+  const emotes = () => out.splice(0).filter((m) => m.ev === 'emote').map((m) => [m.pid, m.data.id, m.data.key]);
+  r.handle('a', 'create', { name: 'An' });
+  r.handle('b', 'join', { name: 'Bình' });
+  r.handle('c', 'join', { name: 'Chi' });
+  r.handle('a', 'addBot');
+  const bot = r.members.find((m) => m.isBot).id;
+  r.disconnect('c');
+  r.dirty = false;
+  const saved = JSON.stringify(r);
+  emotes();
+  r.handle('b', 'emote', 'gg');
+  assert.deepEqual(emotes(), [['a', 'b', 'gg'], ['b', 'b', 'gg']]);
+  for (const [pid, key] of [['b', 'xyz'], ['b', { key: 'gg' }], ['b', '__proto__'], ['x', 'gg'], [bot, 'gg']]) r.handle(pid, 'emote', key);
+  assert.deepEqual(emotes(), []);
+  assert.equal(r.dirty, false);
+  assert.equal(JSON.stringify(r), saved);
+  // Đang chơi và sau khi ván kết thúc vẫn gửi được
+  r.handle('c', 'hello');
+  r.handle('a', 'start');
+  r.handle('c', 'emote', 'wow');
+  assert.deepEqual(emotes().map((e) => e[0]), ['a', 'b', 'c']);
+  playOut(r);
+  r.handle('a', 'emote', 'thanks');
+  assert.deepEqual(emotes(), [['a', 'a', 'thanks'], ['b', 'a', 'thanks'], ['c', 'a', 'thanks']]);
+  const limited = limiter();
+  assert.deepEqual([1, 2, 3, 4].map(() => limited('emote')), [false, false, false, true]);
 });

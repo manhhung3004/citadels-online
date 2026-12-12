@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Tính năng — màn kết thúc ván, biểu cảm nhanh, thoại
+- Kết thúc ván: bục vinh danh 1-2-3 (vàng / bạc / đồng) giữa bàn với tượng theo avatar 3 người đứng đầu, pháo giấy; bảng điểm chi tiết (công trình, đủ 5 màu, về đích, công trình tím), dòng của mình tô sáng; chủ phòng có nút Chơi lại (về phòng chờ rồi bắt đầu luôn) và Về phòng chờ.
+- Biểu cảm nhanh: nút Biểu cảm → 8 câu (Hay quá!, GG, Ối!, Nhanh lên…, Cảm ơn!, Haha, Hừm…, Ồ!), bong bóng hiện cạnh tên người gửi cho cả phòng. Server: sự kiện `emote` (chỉ nhận 8 key, tối đa 3 lần / 4 giây, không lưu vào phòng) + test.
+- Thoại: nút Thoại (máy tính: thanh trên; điện thoại: Menu) → Tắt mic / Bật mic, Rời thoại; người đang nói có viền xanh trên nhãn ghế / ô của mình; nối lại server thì tự vào lại thoại. WebRTC chạy trong `CitadelsVoice.jslib`, server giữ nguyên (`voice:*` có sẵn). Test: `scripts/voice-test/voice-test.mjs`.
+
 ### Tính năng / sửa lỗi — hoạt ảnh mới, vương miện mới
 - Chữ nổi: +N / −N trên chồng xu khi vàng đổi, +giá trên nhà vừa xây.
 - Cửa sổ chọn và hộp xác nhận bật ra khi hiện; thanh nút lượt trượt lên đầu mỗi lượt.

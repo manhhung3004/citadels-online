@@ -58,6 +58,13 @@ public class Client : MonoBehaviour
     // Hiệu ứng hiện ra chỉ chạy lần đầu (giao diện vẽ lại cả khi có tin chat): cửa sổ chọn theo tiêu đề, thanh lượt theo lượt
     string popShown, popNow, barShown, barNow;
     bool askPop;
+    // Biểu cảm nhanh: bảng chọn đang mở; khung để bong bóng bám theo (ô của mình, hàng phòng chờ — dựng lại mỗi lần vẽ)
+    bool emotePick;
+    RectTransform dock;
+    readonly Dictionary<string, RectTransform> memberRows = new Dictionary<string, RectTransform>();
+    static readonly Vector3[] corners = new Vector3[4];
+    // Thoại: viền xanh trên nhãn ghế / ô của mình khi người đó đang nói (bật / tắt mỗi khung hình, không vẽ lại)
+    readonly List<(Outline o, string id)> speakers = new List<(Outline, string)>();
 
     float W => ((RectTransform)canvas.transform).rect.width;
     float H => ((RectTransform)canvas.transform).rect.height;
@@ -113,6 +120,7 @@ public class Client : MonoBehaviour
         bool typing = sel && sel.GetComponent<InputField>() is InputField f && f.isFocused;
         if ((Screen.width != screen.x || Screen.height != screen.y) && !typing) Fit();
         while (net.TryRead(out var m)) OnMessage(m);
+        if (Voice.Poll()) { if (Voice.Error != null) Toast(Voice.ErrorText(En)); Render(); } // bật / tắt / lỗi micro
         float now = Time.unscaledTime;
         if (online && now > nextPing) { nextPing = now + 30; net.Send("ping"); }
         if (retryAt > 0 && now > retryAt) { retryAt = -1; Connect(room, "hello"); }
@@ -131,6 +139,7 @@ public class Client : MonoBehaviour
     void LateUpdate()
     {
         float k = canvas.scaleFactor;
+        foreach (var (o, sid) in speakers) if (o) o.enabled = Voice.On && Voice.IsSpeaking(sid);
         foreach (var (label, pi) in seats)
         {
             if (!label || pi >= table.Anchors.Count) continue;
@@ -211,12 +220,15 @@ public class Client : MonoBehaviour
         {
             case "state": OnState(data); break;
             case "errorMsg": Toast((string)data?[En ? "en" : "vi"]); Sfx.Play("error"); break;
+            case "emote": OnEmote((string)data?["id"], (string)data?["key"]); break;
+            case "voice:peers": case "voice:signal": Voice.Handle(m); break; // tín hiệu WebRTC: chuyển nguyên văn cho jslib
         }
     }
 
     void OnState(JObject data)
     {
         roomInfo = data?["room"] as JObject;
+        Voice.Sync(roomInfo?["members"]); // dọn kết nối tới người đã rời thoại; nối lại server thì tự vào lại thoại
         var prev = game;
         game = data?["game"] as JObject;
         Announce(prev, game);
@@ -228,6 +240,7 @@ public class Client : MonoBehaviour
             online = false;
             retryAt = -1;
             sheet = null;
+            emotePick = false;
         }
         var left = (int?)roomInfo?["deadlineIn"];
         deadline = left.HasValue ? Time.unscaledTime + left.Value / 1000f : -1;
@@ -249,6 +262,14 @@ public class Client : MonoBehaviour
         myMove = move;
         if (game == null) handSeen.Clear(); // ván sau đánh số lá lại từ đầu: lá chia đầu ván vẫn phải bay vào tay
         table.Sync(game);
+        // Kết thúc ván: bục vinh danh 3 người đứng đầu (tượng theo avatar); Chơi lại: về phòng chờ xong thì bắt đầu luôn
+        if ((string)game?["phase"] == "ended" && game["results"] is JArray res)
+            table.Podium(res.Take(3).Select(r => { var av = AvatarOf(game["players"][(int)r["pi"]]); return (av, Array.IndexOf(AVATARS, av) + 1); }).ToList());
+        if (restart && game == null && roomInfo != null)
+        {
+            restart = false;
+            if ((string)roomInfo["hostId"] == id) Emit("start");
+        }
         Render();
     }
 
@@ -314,6 +335,8 @@ public class Client : MonoBehaviour
     {
         if (root) Destroy(root.gameObject);
         seats.Clear();
+        memberRows.Clear();
+        speakers.Clear();
         popNow = barNow = null;
         root = Ui.Rect(canvas.transform, "screen").Fill();
         Ui.Vignette(root);
@@ -326,6 +349,8 @@ public class Client : MonoBehaviour
         if (inspect != null) Inspect();
         if (sheet != null) Sheet();
         TopBar();
+        if (emotePick && roomInfo != null)
+            Emotes.Picker(root, En, k => { emotePick = false; Emit("emote", k); Render(); }).At(1, 1, -12, -70, Emotes.PickerW, Emotes.PickerH);
         if (askYes != null) Confirm();
         var box = Ui.Box(root, new Color(0.5f, 0.12f, 0.08f, 0.95f)).At(0.5f, 1, 0, Portrait ? -150 : -74, Mathf.Min(520, W - 24), 44);
         toast = Ui.Label(box, toastText, 16, Color.white);
@@ -427,6 +452,31 @@ public class Client : MonoBehaviour
     }
 
     void Toggle(string s) { sheet = sheet == s ? null : s; Render(); }
+
+    // Biểu cảm nhanh của người sid: bong bóng bám theo nhãn ghế / ô của mình / hàng phòng chờ, màu theo avatar
+    void OnEmote(string sid, string key)
+    {
+        var m = (roomInfo?["members"] as JArray)?.FirstOrDefault(x => (string)x["id"] == sid);
+        string text = Emotes.Text(key, En);
+        if (m == null || text == null) return;
+        Emotes.Show(canvas, sid, () => EmotePos(sid), text, AvatarColor(AvatarOf(m)));
+    }
+
+    // Giữa mép trên khung của người sid (pixel; canvas Overlay: toạ độ thế giới = pixel); null = đang không thấy.
+    // Tra lại mỗi khung hình vì nhãn ghế / ô của mình / hàng phòng chờ dựng lại mỗi lần vẽ
+    Vector2? EmotePos(string sid)
+    {
+        RectTransform r = null;
+        if (game != null)
+        {
+            int pi = ((JArray)game["players"]).ToList().FindIndex(p => (string)p["id"] == sid);
+            r = pi >= 0 && pi == (int?)game["me"] ? dock : seats.FirstOrDefault(x => x.pi == pi).label;
+        }
+        else if (roomInfo != null) memberRows.TryGetValue(sid, out r);
+        if (!r || !r.gameObject.activeInHierarchy) return null;
+        r.GetWorldCorners(corners);
+        return new Vector2((corners[1].x + corners[2].x) / 2, corners[1].y);
+    }
 
     // Soi 1 công trình (bấm nhà trên bàn): lá bài đầy đủ mô tả + chủ + nút xem cả thành phố
     void Inspect()
@@ -539,6 +589,7 @@ public class Client : MonoBehaviour
             string tag = (bool?)m["isBot"] == true ? " · bot" : (string)m["id"] == hostId ? T(" · chủ phòng", " · host") : "";
             var row = Ui.Row(col, 8).Size(iw, 34);
             row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft; // hàng không có nút × vẫn thẳng cột
+            memberRows[(string)m["id"]] = row;
             var av = AvatarOf(m);
             Ui.Badge(Ui.Rect(row, "avatar").Size(32, 32), 32, AvatarColor(av), Icon(av));
             Ui.Label(row, Esc((string)m["name"]) + $"<color=#a89c86>{tag}</color>", 18, Ui.Cream, false, TextAnchor.MiddleLeft).Size(iw - 82, 34);
@@ -632,9 +683,10 @@ public class Client : MonoBehaviour
         // Nhãn quanh bàn cho người khác; thông tin của mình nằm ở khu dưới
         for (int i = 0; i < players.Count; i++) if (i != me) seats.Add((Seat(players[i], i), i));
         if (me >= 0) Dock(players[me], me);
-        Hand(mine);
-        ZoomBar();
-        if ((string)game["phase"] == "ended") Results();
+        bool ended = (string)game["phase"] == "ended";
+        if (!ended) Hand(mine); // kết thúc ván: chừa chỗ cho bảng điểm
+        if (!(ended && Portrait)) ZoomBar(); // màn dọc: bảng điểm che cột nút
+        if (ended) Results();
         else if (game["draft"]?["options"] is JArray opts) Picker(opts);
         else if (mine) TurnBar(turn);
     }
@@ -650,6 +702,15 @@ public class Client : MonoBehaviour
         Ui.Btn(col, T("Đặt lại", "Reset"), table.ResetView, Ui.FieldBg, Ui.Cream, 12).Size(60, 36);
     }
 
+    void Speaker(RectTransform box, string sid)
+    {
+        var o = box.gameObject.AddComponent<Outline>();
+        o.effectColor = new Color(0.4f, 1f, 0.55f, 0.95f);
+        o.effectDistance = new Vector2(3, -3);
+        o.enabled = false;
+        speakers.Add((o, sid));
+    }
+
     // Nhãn ghế người khác (ngoài mép bàn): nhỏ, mờ; tới lượt người đó thì sáng, to hơn, viền vàng. Bấm: xem thành phố
     RectTransform Seat(JToken p, int i)
     {
@@ -659,6 +720,7 @@ public class Client : MonoBehaviour
         var r = Ui.Box(root, acting ? new Color(0.3f, 0.22f, 0.07f, 0.96f) : Ui.Panel).At(0.5f, 0.5f, 0, 0, (253 + badges * 55) * s, 69 * s);
         r.anchorMin = r.anchorMax = Vector2.zero; // vị trí đặt theo pixel trong LateUpdate
         PlayerInfo(r, p, s);
+        Speaker(r, (string)p["id"]);
         if (acting)
         {
             var o = r.gameObject.AddComponent<Outline>();
@@ -679,8 +741,10 @@ public class Client : MonoBehaviour
         dockW = Mathf.Max(260, 236 + ((p["chars"] as JArray)?.Count ?? 0) * 54);
         // màn dọc nhỏ: lên trên (dưới thanh trên), rộng hết màn → hàng bài ở đáy được cả bề ngang
         var d = Portrait ? Ui.Box(root, Ui.Panel).At(0, 1, 12, -70, W - 24, 70) : Ui.Box(root, Ui.Panel).At(0, 0, 14, 12, dockW, 70);
+        dock = d;
         d.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + me; Render(); });
         PlayerInfo(d, p, 1);
+        Speaker(d, id);
     }
 
     // Thông tin 1 người trong khung box: (vương miện +) tên ở trên, icon vàng / bài / công trình ở dưới,
@@ -1030,17 +1094,49 @@ public class Client : MonoBehaviour
         }
     }
 
+    // Kết thúc ván: bảng điểm ở dưới (chừa chỗ cho bục vinh danh giữa bàn) — mỗi người 1 dòng: hạng (huy hiệu vàng / bạc / đồng),
+    // avatar, tên, tổng; dòng nhỏ tách điểm (công trình, đủ 5 màu, về đích, công trình tím). Chủ phòng: Chơi lại / Về phòng chờ
+    bool restart; // bấm Chơi lại: về phòng chờ xong thì tự bắt đầu ván mới
     void Results()
     {
         var res = game["results"] as JArray;
         if (res == null) return;
-        float pw = Mathf.Min(420, W - 24);
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 40, pw, 130 + res.Count * 38);
-        var col = Ui.Column(p, 6, 20);
-        Ui.Label(col, T("Kết thúc ván", "Game over"), 26, Ui.GoldHi, true).Size(pw - 40, 40);
+        var players = (JArray)game["players"];
+        float pw = Mathf.Min(560, W - 24), rh = 50;
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0, 0, 12, pw, 118 + res.Count * (rh + 4));
+        popNow = "results";
+        if (popShown != popNow) Anim.Pop(p, new Vector2(0, -60));
+        Ui.Label(p, T("Kết thúc ván", "Game over"), 24, Ui.GoldHi, true).rectTransform.At(0.5f, 1, 0, -8, pw - 20, 36);
+        Color[] medal = { Ui.Hex("#e8b54f"), Ui.Hex("#c9ced6"), Ui.Hex("#c07a3a") };
         for (int i = 0; i < res.Count; i++)
-            Ui.Label(col, $"{i + 1}. {Esc((string)res[i]["name"])}  <color=#ffd987><b>{res[i]["total"]}</b></color> {T("điểm", "pts")}", 19, Ui.Cream, false, TextAnchor.MiddleLeft).Size(pw - 60, 32);
-        if ((string)roomInfo["hostId"] == id) Ui.Btn(col, T("Về phòng chờ", "Back to lobby"), () => Emit("backToLobby")).Size(200, 46);
+        {
+            var r = res[i];
+            var row = Ui.Rect(p, "row").At(0.5f, 1, 0, -48 - i * (rh + 4), pw - 24, rh);
+            if ((int?)r["pi"] == (int?)game["me"]) row.gameObject.AddComponent<Image>().color = new Color(1, 0.85f, 0.5f, 0.1f); // dòng của mình
+            var rank = Ui.Box(row, i < 3 ? medal[i] : Ui.FieldBg).At(0, 0.5f, 2, 0, 32, 32);
+            Ui.Label(rank, (i + 1).ToString(), 17, i < 3 ? Ui.Ink : Ui.Cream, true);
+            var pl = players[(int)r["pi"]];
+            var av = AvatarOf(pl);
+            Ui.Badge(row, 36, AvatarColor(av), Icon(av)).At(0, 0.5f, 42, 0, 36, 36);
+            Ui.Label(row, Esc((string)r["name"]), 17, Ui.Cream, true, TextAnchor.MiddleLeft).rectTransform.At(0, 1, 86, -2, pw - 200, 24);
+            var parts = new List<string> { T($"Công trình {r["base"]}", $"Districts {r["base"]}") };
+            if ((int?)r["colorBonus"] > 0) parts.Add(T($"Đủ 5 màu +{r["colorBonus"]}", $"5 colors +{r["colorBonus"]}"));
+            if ((int?)r["completeBonus"] > 0) parts.Add(T($"Về đích +{r["completeBonus"]}", $"Finished +{r["completeBonus"]}"));
+            if ((int?)r["extra"] > 0) parts.Add(T($"Công trình tím +{r["extra"]}", $"Unique +{r["extra"]}"));
+            var detail = Ui.Label(row, string.Join(" · ", parts), 12, Ui.Muted, false, TextAnchor.MiddleLeft);
+            detail.rectTransform.At(0, 0, 86, 2, pw - 200, 22);
+            detail.resizeTextForBestFit = true;
+            detail.resizeTextMinSize = 9;
+            detail.resizeTextMaxSize = 12;
+            Ui.Label(row, $"{r["total"]}", 26, i == 0 ? Ui.GoldHi : Ui.Cream, true, TextAnchor.MiddleRight).rectTransform.At(1, 0.5f, -6, 0, 90, rh);
+        }
+        var bar = Ui.Row(p, 12).At(0.5f, 0, 0, 12, pw - 24, 44);
+        if ((string)roomInfo["hostId"] == id)
+        {
+            Ui.Btn(bar, T("Chơi lại", "Play again"), () => { restart = true; Emit("backToLobby"); }).Size(160, 44);
+            Ui.Btn(bar, T("Về phòng chờ", "Back to lobby"), () => Emit("backToLobby"), Ui.Cream).Size(170, 44);
+        }
+        else Ui.Label(bar, T("Chờ chủ phòng chơi lại…", "Waiting for the host…"), 15, Ui.Muted).Size(pw - 40, 44);
     }
 
     // Cửa sổ giữa màn: tiêu đề + lưới n ô (tự xuống hàng theo bề ngang màn); bar: thêm hàng nút dưới đáy (popBar)
@@ -1077,20 +1173,30 @@ public class Client : MonoBehaviour
         {
             int unread = (roomInfo["chat"] as JArray ?? new JArray()).Count(m => (double)m["at"] > chatSeenAt);
             Ui.Btn(right, unread > 0 && sheet != "chat" ? $"Chat ({unread})" : "Chat", () => Toggle("chat"), sheet == "chat" ? Ui.Gold : unread > 0 ? Ui.Danger : Ui.FieldBg, sheet == "chat" ? Ui.Ink : Ui.Cream).Size(unread > 0 ? 96 : 70, 40);
+            Ui.Btn(right, T("Biểu cảm", "Emote"), () => { emotePick = !emotePick; menu = false; Render(); },
+                emotePick ? Ui.Gold : Ui.FieldBg, emotePick ? Ui.Ink : Ui.Cream).Size(96, 40);
         }
         // Màn nhỏ: các nút còn lại gom vào Menu — bấm mở 1 cột nút ngay dưới thanh, chọn xong thì đóng
         bool log = roomInfo != null && game != null;
+        bool voice = Voice.Supported && roomInfo != null;
         var more = right;
         float bw = 0; // bề ngang nút trong cột Menu (0 = nút trên thanh, giữ cỡ riêng từng nút)
         if (Compact)
         {
-            Ui.Btn(right, "Menu", () => { menu = !menu; Render(); }, menu ? Ui.Gold : Ui.FieldBg, menu ? Ui.Ink : Ui.Cream).Size(80, 40);
+            Ui.Btn(right, "Menu", () => { menu = !menu; emotePick = false; Render(); }, menu ? Ui.Gold : Ui.FieldBg, menu ? Ui.Ink : Ui.Cream).Size(80, 40);
             if (!menu) return;
-            int n = 3 + (log ? 1 : 0) + (room != null ? 1 : 0);
+            int n = 3 + (log ? 1 : 0) + (room != null ? 1 : 0) + (voice ? (Voice.On ? 2 : 1) : 0);
             more = Ui.Column(Ui.Box(root, Ui.Panel).At(1, 1, -12, -70, 180, n * 48 + 12), 8, 6);
             bw = 168;
         }
         Action M(Action a) => () => { menu = false; a(); };
+        if (voice && !Voice.On) // thoại: Join phải gọi ngay trong cú bấm (trình duyệt xin quyền micro)
+            Ui.Btn(more, Voice.Busy ? T("Đang bật…", "Starting…") : T("Thoại", "Voice"), M(Voice.Join), Ui.District("green"), Color.white).Size(bw > 0 ? bw : 80, 40).interactable = !Voice.Busy;
+        if (voice && Voice.On)
+        {
+            Ui.Btn(more, Voice.Muted ? T("Bật mic", "Unmute") : T("Tắt mic", "Mute mic"), M(() => Voice.SetMuted(!Voice.Muted)), Voice.Muted ? Ui.Danger : Ui.District("green"), Color.white).Size(bw > 0 ? bw : 90, 40);
+            Ui.Btn(more, T("Rời thoại", "Leave voice"), M(Voice.Leave), Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 100, 40);
+        }
         if (log) Ui.Btn(more, T("Nhật ký", "Log"), M(() => Toggle("log")), sheet == "log" ? Ui.Gold : Ui.FieldBg, sheet == "log" ? Ui.Ink : Ui.Cream).Size(bw > 0 ? bw : 90, 40);
         Ui.Btn(more, T("Luật", "Rules"), M(() => Toggle("rules")), sheet == "rules" ? Ui.Gold : Ui.FieldBg, sheet == "rules" ? Ui.Ink : Ui.Cream).Size(bw > 0 ? bw : 70, 40);
         Ui.Btn(more, bw > 0 ? (En ? "Tiếng Việt" : "English") : En ? "VI" : "EN", M(() => { En = !En; PlayerPrefs.SetInt("citadels-en", En ? 1 : 0); Render(); }), Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 56, 40);

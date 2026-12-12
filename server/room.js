@@ -23,8 +23,11 @@ const cleanAvatar = (a) => (AVATARS.has(a) ? a : '');
 // Dữ liệu client gửi lên: chỉ nhận object / chuỗi / boolean
 const cleanArg = (arg) => (arg && typeof arg === 'object' ? arg : typeof arg === 'string' || typeof arg === 'boolean' ? arg : {});
 
+// Biểu cảm nhanh: client hiện chữ theo key (unity/Assets/Scripts/Emotes.cs) — server chỉ nhận key trong danh sách này
+const EMOTES = new Set(['nice', 'gg', 'oops', 'hurry', 'thanks', 'haha', 'hmm', 'wow']);
+
 // Giới hạn tần suất mỗi kết nối: tối đa max sự kiện loại ev trong ms
-const LIMITS = { chat: [5, 5000], action: [20, 2000], 'voice:signal': [200, 5000] };
+const LIMITS = { chat: [5, 5000], emote: [3, 4000], action: [20, 2000], 'voice:signal': [200, 5000] };
 function limiter() {
   const hits = {};
   return (ev) => {
@@ -326,6 +329,13 @@ const HANDLERS = {
     r.chat.push({ name: m.name, text: t, at: Date.now() });
     if (r.chat.length > 100) r.chat.shift();
     r.broadcast();
+  },
+
+  // Không lưu vào phòng (không broadcast, không dirty): chuyển ngay cho mọi người đang kết nối, kể cả người gửi
+  emote(r, pid, key) {
+    const m = r.me(pid);
+    if (!m || m.isBot || !EMOTES.has(key)) return;
+    for (const x of r.members) if (!x.isBot && x.online) r.send(x.id, 'emote', { id: pid, key });
   },
 
   // ---- Thoại: server chỉ chuyển tiếp tín hiệu WebRTC giữa người cùng phòng, âm thanh đi thẳng giữa các trình duyệt ----
