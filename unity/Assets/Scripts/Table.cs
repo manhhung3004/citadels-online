@@ -400,6 +400,7 @@ public class Table : MonoBehaviour
     // Tượng nhân vật kiểu quân cờ: đế, áo choàng hình nón (màu theo số), đầu, mũ theo số, đồ cầm tay theo nhân vật.
     // Cao ~1 đơn vị (trước khi nhân scale), mặt quay về −z
     static readonly string[] Robes = { "#34303d", "#6b4a2b", "#5b3f8a", "#d9a520", "#3c78d0", "#36985a", "#8a7350", "#c4402f", "#a0507a" };
+    public static Color Robe(int rank) => Ui.Hex(Robes[Mathf.Clamp(rank, 1, 9) - 1]);
 
     public static Transform Figure(Transform parent, string key, int rank, float scale)
     {

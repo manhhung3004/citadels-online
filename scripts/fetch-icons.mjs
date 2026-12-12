@@ -26,6 +26,8 @@ const ICONS = {
   imperialtreasury: 'open-treasure-chest', maproom: 'treasure-map', wishingwell: 'well', ivorytower: 'white-tower',
   capitol: 'ancient-columns', quarry: 'stone-pile', factory: 'factory', goldmine: 'gold-mine', park: 'fruit-tree',
   secretvault: 'locked-chest',
+  // giao diện (ô thông tin người chơi)
+  'ui-gold': 'two-coins', 'ui-cards': 'card-pickup', 'ui-city': 'village',
 };
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'unity', 'Assets', 'Resources', 'Icons');

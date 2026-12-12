@@ -457,14 +457,7 @@ public class Client : MonoBehaviour
         bool mine = turn != null && (int?)turn["pi"] == me;
         // Nhãn quanh bàn cho người khác; thông tin của mình nằm ở khu dưới
         for (int i = 0; i < players.Count; i++) if (i != me) seats.Add((Seat(players[i], i), i));
-        if (me >= 0)
-        {
-            var dock = Ui.Box(root, Ui.Panel).At(0, 0, 16, 262, 320, 70);
-            int myPi = me;
-            dock.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + myPi; Render(); }); // bấm: xem thành phố mình
-            Ui.Label(dock, $"{Crown(players[me])}<b>{Esc((string)players[me]["name"])}</b>  {Chars(players[me])}\n{Stats(players[me])}", 15, Ui.Cream, false, TextAnchor.MiddleLeft)
-                .rectTransform.Fill(14, 6, 10, 6);
-        }
+        if (me >= 0) Dock(players[me], me);
         Hand(mine);
         if ((string)game["phase"] == "ended") Results();
         else if (game["draft"]?["options"] is JArray opts) Picker(opts);
@@ -482,13 +475,62 @@ public class Client : MonoBehaviour
     }
 
     // Hàng bài dạng quạt ở mép dưới; tới lượt mình: chạm lá xây được để xây
+    // Ô thông tin của mình (góc dưới trái): tên (+ vương miện), vàng / bài / công trình bằng icon,
+    // huy hiệu nhân vật của mình; bấm để xem thành phố mình
+    const float DockW = 260;
+    void Dock(JToken p, int me)
+    {
+        var d = Ui.Box(root, Ui.Panel).At(0, 0, 14, 12, DockW, 70);
+        d.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + me; Render(); });
+        float x = 12;
+        if ((bool?)p["hasCrown"] == true)
+        {
+            var crown = Ui.Rect(d, "crown").At(0, 1, x, -9, 20, 20).gameObject.AddComponent<RawImage>();
+            crown.texture = Icon("king");
+            crown.color = Ui.GoldHi;
+            crown.raycastTarget = false;
+            x += 24;
+        }
+        var nm = Ui.Label(d, Esc((string)p["name"]), 15, Ui.Cream, true, TextAnchor.MiddleLeft);
+        nm.rectTransform.At(0, 1, x, -6, 150 - x, 26);
+        nm.horizontalOverflow = HorizontalWrapMode.Overflow;
+        var stats = Ui.Row(d, 4);
+        stats.At(0, 0, 10, 8, 170, 26);
+        stats.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+        void Stat(string icon, Color c, string text, float w)
+        {
+            var ri = Ui.Rect(stats, icon).gameObject.AddComponent<RawImage>();
+            ri.texture = Icon(icon);
+            ri.color = c;
+            ri.raycastTarget = false;
+            ri.Size(18, 18);
+            Ui.Label(stats, text, 15, Ui.Cream, true, TextAnchor.MiddleLeft).Size(w, 24);
+        }
+        Stat("ui-gold", Ui.Gold, $"{p["gold"]}", 26);
+        Stat("ui-cards", Ui.Cream, $"{p["handCount"]}", 22);
+        Stat("ui-city", Ui.Cream, $"{p["citySize"]}/{game["target"]}", 40);
+        // Huy hiệu nhân vật của mình (2–3 người chơi có 2 nhân vật)
+        var ranks = (p["chars"] as JArray ?? new JArray()).Select(r => (int)r).ToList();
+        for (int i = 0; i < ranks.Count; i++)
+        {
+            string key = (string)(game["cast"]?[ranks[i].ToString()] as JObject)?["key"];
+            Ui.Badge(d, 50, Table.Robe(ranks[i]), Icon(key)).At(1, 0.5f, -8 - i * 54, 0, 50, 50);
+        }
+    }
+
     void Hand(bool mine)
     {
         var hand = (JArray)game["hand"];
         var costs = game["costs"] as JObject;
         int n = hand.Count;
-        var area = Ui.Rect(root, "hand").At(0.5f, 0, 0, 12, 0, 160);
-        float step = n > 1 ? Mathf.Clamp((W - 152) / (n - 1), 30, 120) : 0;
+        float step = n > 1 ? Mathf.Clamp((W - 152) / (n - 1), 30, 120) : 0, cx = 0;
+        if (W / 2 - (step * (n - 1) + 112) / 2 < DockW + 30) // hàng bài đè ô thông tin của mình (màn hẹp) → dồn sang phải
+        {
+            float avail = W - DockW - 46;
+            step = n > 1 ? Mathf.Clamp((avail - 112) / (n - 1), 26, 120) : 0;
+            cx = DockW + 30 + avail / 2 - W / 2;
+        }
+        var area = Ui.Rect(root, "hand").At(0.5f, 0, cx, 12, 0, 160);
         for (int i = 0; i < n; i++)
         {
             var c = hand[i];
@@ -736,7 +778,7 @@ public class Client : MonoBehaviour
             int r = (int)o;
             var c = game["cast"]?[r.ToString()] as JObject;
             Ui.Card(g, c == null ? "?" : (string)c[En ? "nameEn" : "name"], r, (string)c?["color"], c == null ? "" : (string)c[En ? "descEn" : "desc"], () => Act("pick", "rank", r),
-                c == null ? null : Icon((string)c["key"]), c == null ? (Color?)null : CharTint(c));
+                c == null ? null : Icon((string)c["key"]), c == null ? (Color?)null : Table.Robe(r));
         }
     }
 
@@ -785,35 +827,9 @@ public class Client : MonoBehaviour
         Ui.Btn(right, T("Luật", "Rules"), () => Toggle("rules"), sheet == "rules" ? Ui.Gold : Ui.FieldBg, sheet == "rules" ? Ui.Ink : Ui.Cream).Size(70, 40);
         Ui.Btn(right, En ? "VI" : "EN", () => { En = !En; Render(); }, Ui.FieldBg, Ui.Cream).Size(56, 40);
         if (room != null) Ui.Btn(right, T("Rời", "Leave"), Leave, Ui.FieldBg, Ui.Cream).Size(70, 40);
-        if (game == null) return;
-        var info = Ui.Box(root, Ui.Panel).At(0, 1, 12, -12, Mathf.Min(460, W - 250), 100);
-        Ui.Label(info, $"<b>{Status()}</b>\n<size=13><color=#c8bca6>{LogTail(3)}</color></size>", 16, Ui.Cream, false, TextAnchor.UpperLeft).rectTransform.Fill(14, 8, 12, 8);
     }
 
     // ---------- chữ ----------
-    string Status()
-    {
-        var players = (JArray)game["players"];
-        int actor = (int?)game["actor"] ?? -1;
-        bool me = actor >= 0 && actor == (int?)game["me"];
-        string who = actor >= 0 && actor < players.Count ? Esc((string)players[actor]["name"]) : "";
-        string round = T($"Vòng {game["round"]}", $"Round {game["round"]}");
-        switch ((string)game["phase"])
-        {
-            case "ended": return T("Kết thúc ván", "Game over");
-            case "draft":
-                return $"{round} · " + (me ? T("Bạn đang chọn nhân vật", "You are choosing a character") : T($"{who} đang chọn nhân vật", $"{who} is choosing a character"));
-            default:
-                var t = game["turn"] as JObject;
-                return t == null ? round : $"{round} · {CharName((int)t["rank"])} — " + (me ? T("lượt của bạn", "your turn") : who);
-        }
-    }
-
-    string LogTail(int k)
-    {
-        if (!(game["log"] is JArray log)) return "";
-        return string.Join("\n", log.Skip(Math.Max(0, log.Count - k)).Select(l => Md(Esc((string)l[En ? "en" : "text"] ?? (string)l["text"]))));
-    }
 
     string CharName(int r)
     {
@@ -851,8 +867,8 @@ public class Client : MonoBehaviour
         return t;
     }
     static Texture ArtOf(JToken c) => Icon((string)c["key"]) ?? Table.Art(c);
-    static Color? TintOf(JToken c) => Icon((string)c["key"]) ? Color.Lerp(Ui.District((string)c["color"]), Ui.Ink, 0.2f) : (Color?)null;
-    static Color CharTint(JToken c) => c["color"]?.Type == JTokenType.String ? Color.Lerp(Ui.District((string)c["color"]), Ui.Ink, 0.2f) : Ui.Hex("#4a3a2a");
+    // Màu huy hiệu công trình theo màu công trình (huy hiệu nhân vật: màu áo của số đó, xem Picker)
+    static Color? TintOf(JToken c) => Icon((string)c["key"]) ? Ui.District((string)c["color"]) : (Color?)null;
 
     // Tên người chơi là dữ liệu không tin cậy: chặn thẻ rich text (<size>, <color>…)
     static string Esc(string s) => (s ?? "").Replace("<", "‹");

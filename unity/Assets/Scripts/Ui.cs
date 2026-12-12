@@ -204,8 +204,9 @@ public static class Ui
         return r;
     }
 
-    // Lá bài: dải màu + tên, đồng vàng ở góc (giá công trình / số nhân vật), ảnh minh hoạ (nếu có), dòng mô tả
-    public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click, Texture art = null, Color? artTint = null)
+    // Lá bài: dải màu + tên, đồng vàng ở góc (giá công trình / số nhân vật), ảnh minh hoạ (nếu có), dòng mô tả.
+    // badge: art là icon trắng → đặt trên huy hiệu tròn màu badge (viền vàng, điểm sáng); không có → ảnh chụp mẫu nhà 3D
+    public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click, Texture art = null, Color? badge = null)
     {
         var r = Box(parent, Parch);
         r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -4);
@@ -230,11 +231,14 @@ public static class Ui
             pic.pivot = new Vector2(0.5f, 1);
             pic.sizeDelta = new Vector2(0, 66);
             pic.anchoredPosition = new Vector2(0, -50);
-            var ri = pic.gameObject.AddComponent<RawImage>();
-            ri.texture = art;
-            ri.color = artTint ?? Color.white; // icon trắng → tô màu
-            ri.raycastTarget = false;
-            ri.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            if (badge is Color bc) Badge(pic, 62, bc, art);
+            else
+            {
+                var ri = pic.gameObject.AddComponent<RawImage>();
+                ri.texture = art;
+                ri.raycastTarget = false;
+                ri.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.HeightControlsWidth;
+            }
         }
         var d = Label(r, desc, 11, Ink, false, TextAnchor.UpperCenter);
         d.rectTransform.Fill(8, 6, 8, art ? 118 : 58);
@@ -273,6 +277,32 @@ public static class Ui
         sr.movementType = ScrollRect.MovementType.Clamped;
         sr.scrollSensitivity = 30;
         return content;
+    }
+
+    // Huy hiệu tròn (giữa parent): viền vàng, nền màu c có bóng, điểm sáng, icon trắng ở giữa
+    public static RectTransform Badge(Transform parent, float size, Color c, Texture icon)
+    {
+        Image Disc(Transform p, float s, Color col, float x = 0, float y = 0)
+        {
+            var img = Rect(p, "disc").At(0.5f, 0.5f, x, y, s, s).gameObject.AddComponent<Image>();
+            img.sprite = circle;
+            img.color = col;
+            img.raycastTarget = false;
+            return img;
+        }
+        var ring = Disc(parent, size, Gold);
+        ring.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -2);
+        Disc(ring.transform, size * 0.89f, Color.Lerp(c, Ink, 0.25f));
+        Disc(ring.transform, size * 0.76f, c, -size * 0.03f, size * 0.03f);
+        Disc(ring.transform, size * 0.42f, new Color(1, 1, 1, 0.22f), -size * 0.16f, size * 0.16f); // điểm sáng bóng
+        if (icon)
+        {
+            var ri = Rect(ring.transform, "icon").At(0.5f, 0.5f, 0, 0, size * 0.58f, size * 0.58f).gameObject.AddComponent<RawImage>();
+            ri.texture = icon;
+            ri.raycastTarget = false;
+            ri.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.45f);
+        }
+        return ring.rectTransform;
     }
 
     // Đánh dấu lá đang được chọn: viền vàng dày + nhô lên

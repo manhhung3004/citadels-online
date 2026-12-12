@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Tính năng — bản Unity bù đủ lối chơi + hiệu ứng, tượng nhân vật, icon
+- Đủ kỹ năng nhân vật bằng cửa sổ chọn nhiều bước (Thẩm phán, Kẻ tống tiền, Gián điệp, Pháp sư, Thầy phép, Nhà tiên tri, Tu viện trưởng, Nhà hàng hải, Học giả, Lãnh chúa, Thống chế, Nhà ngoại giao, Nghệ sĩ…), Phòng thí nghiệm, Lò rèn, thuế chọn vàng / bài.
+- Chat (đếm tin mới), nhật ký, xem thành phố từng người (bấm ghế / ô của mình), bảng luật chơi; phòng chờ có tuỳ chọn (mục tiêu 7/8, nhân vật ngẫu nhiên / tự chọn / Luật rừng, tốc độ bot) và mời ra.
+- Hiệu ứng & chuyển động: nhà mới mọc lên + bụi, nhà bị phá → khói, xu rơi + lấp lánh, chữ thông báo lớn (vòng mới, nhân vật được gọi, "Lượt của bạn!", kết thúc ván), lá trên tay nhô lên khi rê.
+- Tượng 3D cho 27 nhân vật (kiểu quân cờ: mũ theo số, đồ cầm theo nhân vật): nhân vật đang gọi đứng giữa bàn, nhân vật đã lộ diện đứng trên khu đất.
+- Lá bài dùng icon game-icons.net trên huy hiệu tròn màu (người dùng chọn kiểu "B" sau khi so 8 bộ icon).
+- Bỏ ô thông tin lượt ở góc trên trái; ô thông tin của mình chuyển xuống góc dưới trái, gọn (icon vàng / bài / công trình + huy hiệu nhân vật).
+
 ### Tối ưu — bản web nhẹ gần một nửa, mở nhanh hơn, đỡ nóng máy
 - Tải về **11,9MB → 7,0MB** (WASM 9,1 → 5,1MB): nén Brotli, cắt code mức High, IL2CPP OptimizeSize, Disk Size + LTO, WebAssembly 2023, bỏ dữ liệu mesh thừa; mô hình Kenney không nhập hoạt hình / rig (`Editor/KenneyImport.cs`).
 - Bỏ bộ giải nén JavaScript: server gửi `Content-Encoding: br` + `Content-Type: application/wasm` → trình duyệt tự giải nén và **biên dịch WASM ngay trong lúc tải**. Node (`server/index.js`): trình duyệt không nhận br (vào bằng `http://IP-LAN`) thì giải nén sẵn ở server. Cloudflare: `/Build/*` đi qua Worker (`run_worker_first`, `encodeBody: 'manual'`).
