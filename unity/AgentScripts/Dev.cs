@@ -72,6 +72,39 @@ public static class Dev
         return "acts=" + acts;
     }
 
+    // Chơi thay mình tới khi tới lượt mình và đã nhận tài nguyên (lấy vàng) — dừng ở đó để thử các nút trên thanh lượt
+    public static async Task<string> UntilMyTurn(int seconds)
+    {
+        var t = typeof(Client);
+        for (float end = Time.realtimeSinceStartup + seconds; Time.realtimeSinceStartup < end; await Task.Delay(500))
+        {
+            var g = t.GetField("game", F).GetValue(C) as JObject;
+            if (g == null) continue;
+            if (g["draft"]?["options"] is JArray o && o.Count > 0) { t.GetMethod("Emit", F).Invoke(C, new object[] { "action", new JObject { ["type"] = "pick", ["rank"] = o[0] } }); continue; }
+            if (!(g["turn"] is JObject tr) || (int?)tr["pi"] != (int?)g["me"]) continue;
+            if (tr["drawn"] is JArray d && d.Count > 0) { t.GetMethod("Emit", F).Invoke(C, new object[] { "action", new JObject { ["type"] = "keepCard", ["cardId"] = d[0]["id"] } }); continue; }
+            if ((bool?)tr["actionTaken"] != true) { t.GetMethod("Emit", F).Invoke(C, new object[] { "action", new JObject { ["type"] = "takeGold" } }); continue; }
+            var costs = g["costs"] as JObject;
+            int can = (g["hand"] as JArray)?.Count(h => costs?[(string)h["id"]]?["why"]?.Type == JTokenType.Null) ?? 0;
+            return $"my turn: {tr["key"]} gold={g["players"][(int)g["me"]]["gold"]} buildable={can} ability={tr["abilityUsed"]} income={tr["incomeTaken"]}";
+        }
+        return "timeout";
+    }
+
+    // Bấm nút có chữ đúng label (nút vẽ sau cùng — vd nút trong hộp xác nhận nằm trên thanh lượt)
+    public static string Click(string label)
+    {
+        var b = Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsSortMode.None)
+            .Where(x => x.isActiveAndEnabled && x.interactable && x.GetComponentInChildren<UnityEngine.UI.Text>()?.text == label)
+            .OrderBy(x => x.GetComponentsInParent<Transform>().Any(p => p.name == "dim") ? 1 : 0).LastOrDefault();
+        if (b == null) return "not found";
+        b.onClick.Invoke();
+        return "clicked";
+    }
+
+    // Hộp xác nhận đang mở: chữ trong hộp (null = không có)
+    public static string Asking() => typeof(Client).GetField("askYes", F).GetValue(C) == null ? "none" : (string)typeof(Client).GetField("askText", F).GetValue(C);
+
     // Giả lập bấm vào 1 công trình trên bàn (của người khác nếu có)
     public static string InspectOne()
     {

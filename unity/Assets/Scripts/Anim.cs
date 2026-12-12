@@ -160,7 +160,12 @@ public class Hover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         r.anchoredPosition = home + enter;
         r.localScale = Vector3.one * 0.6f;
     }
-    public void OnPointerEnter(PointerEventData e) { on = true; transform.SetAsLastSibling(); }
+    public void OnPointerEnter(PointerEventData e)
+    {
+        if (Input.touchSupported) return; // điện thoại: chạm xong "chuột" vẫn nằm đó → lá cứ nhô lên mãi
+        on = true;
+        transform.SetAsLastSibling();
+    }
     public void OnPointerExit(PointerEventData e) => on = false;
 
     void Update()

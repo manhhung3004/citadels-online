@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Tính năng — âm thanh, cảnh quanh bàn, trang trí khu đất, sửa lỗi trên điện thoại
+- Âm thanh tổng hợp bằng code (`Sfx.cs`, không file âm thanh): xu, rút bài, xây, phá nhà, vương miện, vòng mới, tới lượt mình, kết thúc ván, tích tắc 10 giây cuối, bấm nút, lỗi. Nút Tắt âm / Bật âm trên thanh trên (nhớ cho lần sau). Bật lại module Audio của Unity.
+- Quanh bàn: quảng trường lát đá lúc chạng vạng — bục đá, 8 đèn lồng sáng, sạp chợ, cây, dãy nhà sáng đèn ở xa (tĩnh, không thêm nguồn sáng; đèn bàn không chiếu lên cảnh quanh bàn).
+- Khu đất: đường đất mép ngoài, lối nhỏ giữa 2 hàng nhà có 2 đèn lồng, hàng rào gỗ phía trong bàn.
+- Sửa: bấm nút trong hộp thoại không còn "xuyên" xuống chọn nhà phía sau; Hoàng đế bấm Kết thúc lượt khi chưa trao vương miện → mở luôn cửa sổ trao; lá chia đầu ván từ ván thứ 2 vẫn bay vào tay; nhãn ghế không bị cắt ở mép màn; lá trên tay không nhô lên mãi sau khi chạm (điện thoại); nhớ ngôn ngữ EN / VI; chat trên điện thoại gửi bằng nút OK của bàn phím, không bật lại bàn phím sau khi gửi; hỏi lại trước khi mời người ra khỏi phòng.
+- Màn dọc: camera lùi xa theo độ hẹp màn (thấy khu đất 2 bên), thanh lượt bỏ nhãn cho đủ chỗ nút, tới lượt mình thì tự đóng bảng bên phải; chữ lớn lượt người khác không đè lên bảng đang mở.
+
 ### Tính năng — hoạt ảnh trên bàn, avatar, hộp xác nhận
 - Giữa bàn có ngân khố (chồng xu) và chồng bài úp (cao theo số lá còn lại). Xu mới lật bay vòng cung từ ngân khố về chồng xu; bị trộm thì xu bay từ chồng xu người mất; trả tiền xây thì xu bay về ngân khố. Rút bài: lá úp bay từ chồng bài tới khu đất; lá mới bay vào tay.
 - Chữ thông báo nhân vật được gọi có huy hiệu nhân vật.

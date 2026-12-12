@@ -77,13 +77,14 @@ public class Table : MonoBehaviour
         lamp.intensity = 1.4f;
         lamp.range = 13;
         lamp.transform.position = new Vector3(0, 5.5f, 0);
+        lamp.cullingMask = ~(1 << EnvLayer); // đèn bàn không chiếu cảnh quanh bàn: đỡ ~40 lượt vẽ thêm trên điện thoại
 
-        // Bàn: mặt gỗ, vòng gỗ sáng, nỉ xanh ở giữa, chân bàn (trụ mịn), sàn
+        // Bàn: mặt gỗ, vòng gỗ sáng, nỉ xanh ở giữa, chân bàn (trụ mịn); sàn + cảnh quanh bàn: Surroundings()
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#3e2818"), new Vector3(0, -0.3f, 0), new Vector3(11.4f, 0.3f, 11.4f)));
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#5c3c24"), new Vector3(0, -0.02f, 0), new Vector3(10.8f, 0.03f, 10.8f)));
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#22392c"), Vector3.zero, new Vector3(3.4f, 0.03f, 3.4f)));
         Round(Part(transform, PrimitiveType.Cylinder, Ui.Hex("#3b2616"), new Vector3(0, -2.5f, 0), new Vector3(1.6f, 2.2f, 1.6f)));
-        Part(transform, PrimitiveType.Plane, Ui.Hex("#151a26"), new Vector3(0, -4.6f, 0), new Vector3(6, 1, 6));
+        Surroundings();
 
         // Ngân khố: mấy chồng xu trên nỉ; chồng bài úp ở phía đối diện (cao theo số lá còn lại)
         bank = new GameObject("bank").transform;
@@ -107,6 +108,63 @@ public class Table : MonoBehaviour
         Part(deckTop, PrimitiveType.Cube, Ui.Gold, new Vector3(0, 0.011f, 0), new Vector3(0.14f, 0.004f, 0.14f), Quaternion.Euler(0, 45, 0));
         Deck(60);
         Showcase(true); // trang đầu chưa có state nào: Sync chưa chạy
+    }
+
+    const int EnvLayer = 31; // lớp riêng của cảnh quanh bàn (đèn bàn bỏ qua lớp này)
+
+    // Quanh bàn: quảng trường lát đá lúc chạng vạng — bục đá dưới chân bàn, đèn lồng, sạp chợ, cây, dãy nhà sáng đèn ở xa.
+    // Tối và nhạt màu hơn bàn để mắt vẫn dồn vào ván chơi; toàn khối tĩnh, không thêm đèn. Vật cao chỉ đứng ngoài
+    // bán kính camera quay (≥ 9.6) và thấp hơn đường nhìn tới mép bàn → không che khu đất ở mọi góc xoay / mức phóng
+    void Surroundings()
+    {
+        const float F = -4.6f; // mặt sàn (đáy chân bàn)
+        var env = new GameObject("surroundings").transform;
+        env.SetParent(transform, false);
+        var dim = new Material(Resources.Load<GameObject>("Kenney/tree").GetComponentInChildren<Renderer>().sharedMaterial) { color = Ui.Hex("#6a7288") }; // mảnh Kenney tối, ngả lam
+        var glow = new Color(13, 10, 0.9f); // màu > 1: sáng rực như có đèn dù không thêm nguồn sáng
+        Vector3 At(float deg, float r, float y = 0) => Quaternion.Euler(0, deg, 0) * Vector3.forward * r + Vector3.up * (F + y);
+        // Sân lát đá tròn có vành, 8 tia đá sáng, vũng sáng dưới đèn, bục 2 bậc viền đồng dưới chân bàn
+        Part(env, PrimitiveType.Plane, Ui.Hex("#1c1f27"), new Vector3(0, F, 0), new Vector3(10, 1, 10));
+        Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#3a3530"), new Vector3(0, F + 0.01f, 0), new Vector3(36, 0.01f, 36)));
+        Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#2e2f35"), new Vector3(0, F + 0.02f, 0), new Vector3(35, 0.01f, 35)));
+        Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#3a3530"), new Vector3(0, F + 0.03f, 0), new Vector3(23, 0.01f, 23)));
+        Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#34353c"), new Vector3(0, F + 0.04f, 0), new Vector3(22.2f, 0.01f, 22.2f)));
+        for (int i = 0; i < 8; i++)
+        {
+            Part(env, PrimitiveType.Cube, Ui.Hex("#48443e"), At(i * 45, 9.25f, 0.05f), new Vector3(0.35f, 0.01f, 4.5f), Quaternion.Euler(0, i * 45, 0));
+            Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#4b3e2c"), At(i * 45 + 22.5f, 9.6f, 0.05f), new Vector3(3.4f, 0.01f, 3.4f)));
+        }
+        Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#6b5530"), new Vector3(0, F + 0.17f, 0), new Vector3(15.2f, 0.17f, 15.2f)));
+        Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#45403a"), new Vector3(0, F + 0.2f, 0), new Vector3(14.6f, 0.2f, 14.6f)));
+        Round(Part(env, PrimitiveType.Cylinder, Ui.Hex("#4d4740"), new Vector3(0, F + 0.4f, 0), new Vector3(12.4f, 0.4f, 12.4f)));
+        // Dãy nhà phố quay mặt vào bàn: thân khối + mặt tiền + cửa sổ sáng đèn + mái
+        string[] roofs = { "#5a3a32", "#3a4250", "#4a3a52" };
+        for (int i = 0; i < 6; i++)
+        {
+            var b = new GameObject("house").transform;
+            b.SetParent(env, false);
+            b.localPosition = At(i * 60 + 30, 17);
+            b.localRotation = Quaternion.Euler(0, i * 60 + 30, 0);
+            b.localScale = new Vector3(i % 2 == 0 ? 4.4f : 3.4f, 3.2f, 3.2f);
+            int floors = 2 + i % 2;
+            Piece(b, "wall-block", Vector3.zero, 0, dim).localScale = new Vector3(1, floors, 1);
+            Piece(b, "wall-window-shutters", new Vector3(0, floors - 1, -0.02f), 270, dim);
+            Part(b, PrimitiveType.Cube, glow, new Vector3(0, floors - 0.5f, -0.53f), new Vector3(0.26f, 0.28f, 0.02f));
+            Piece(b, i % 3 == 0 ? "roof-high-point" : "roof-point", Vector3.up * floors, 0, Mat(Ui.Hex(roofs[i % 3])));
+        }
+        // Nền phẳng + nhà ở xa không đổ bóng (đỡ tốn cho điện thoại)
+        foreach (var r in env.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        // Đèn lồng sắt đầu cầu sáng ấm, cây sau đèn; sạp chợ + ghế đá ở khoảng giữa
+        for (int i = 0; i < 8; i++)
+        {
+            Piece(env, "lantern", At(i * 45 + 22.5f, 9.6f), 0, Mat(Ui.Hex("#2a2b33"))).localScale = Vector3.one * 2.5f;
+            Part(env, PrimitiveType.Sphere, glow, At(i * 45 + 22.5f, 9.6f, 3.65f), Vector3.one * 0.9f);
+            Piece(env, i % 2 == 0 ? "tree" : "tree-high", At(i * 45 + 22.5f, 13.6f + i % 3 * 0.6f), i * 37, dim).localScale = Vector3.one * (2.6f + i % 3 * 0.3f);
+            if (i % 2 == 0) continue;
+            Part(env, PrimitiveType.Cube, Ui.Hex("#3e3b38"), At(i * 45, 9.6f, 0.3f), new Vector3(2.4f, 0.6f, 0.8f), Quaternion.Euler(0, i * 45, 0));
+            Piece(env, i % 4 == 1 ? "stall-red" : "stall-green", At(i * 45, 12.6f), i * 45 + 180, dim).localScale = Vector3.one * 2.6f;
+        }
+        foreach (var t in env.GetComponentsInChildren<Transform>()) t.gameObject.layer = EnvLayer;
     }
 
     static readonly Color CardBack = new Color(0.478f, 0.125f, 0.125f); // #7a2020
@@ -236,7 +294,7 @@ public class Table : MonoBehaviour
         return pl;
     }
 
-    // Nền đất + viền (viền vàng = người đang hành động) + cây ở 2 góc phía trong bàn; đổi bề rộng thì dựng lại mọi phần
+    // Nền đất + viền (viền vàng = người đang hành động) + cây ở 2 góc phía trong bàn + trang trí (Decor); đổi bề rộng thì dựng lại mọi phần
     void Ground(Plot pl, float width)
     {
         string size = width.ToString("F3");
@@ -249,6 +307,23 @@ public class Table : MonoBehaviour
         Part(pl.ground, PrimitiveType.Cube, Ui.Hex("#4f6b3a"), new Vector3(0, 0.085f, 0), new Vector3(width - 0.14f, 0.02f, 1.96f));
         foreach (float sx in new[] { -1f, 1f })
             Piece(pl.ground, sx < 0 ? "tree" : "tree-high", new Vector3(sx * (width / 2 - 0.2f), 0.095f, 0.85f)).localScale = Vector3.one * 0.3f;
+        Decor(pl.ground, width);
+    }
+
+    // Trang trí khu đất (dựng 1 lần cùng nền, không phụ thuộc số nhà): đường đất mép ngoài (vương miện / tượng / xu đứng trên đó),
+    // lối nhỏ giữa 2 hàng nhà có đèn ở 2 đầu, hàng rào gỗ chừa cổng giữa 2 cây phía trong bàn — đều thấp, không che nhà
+    static void Decor(Transform ground, float width)
+    {
+        var dirt = Ui.Hex("#9b8460");
+        Part(ground, PrimitiveType.Cube, dirt, new Vector3(0, 0.0915f, -0.81f), new Vector3(width - 0.14f, 0.013f, 0.34f));
+        Part(ground, PrimitiveType.Cube, dirt, new Vector3(0, 0.0915f, 0.03f), new Vector3(width - 0.14f, 0.013f, 0.14f));
+        float len = width / 2 - 0.45f; // mỗi nửa hàng rào: từ cổng giữa tới sát gốc cây
+        foreach (float sx in new[] { -1f, 1f })
+        {
+            Piece(ground, "lantern", new Vector3(sx * (width / 2 - 0.09f), 0.095f, 0.03f)).localScale = Vector3.one * 0.35f;
+            // Mảnh rào nằm ở mặt −x của ô, xoay 90° ra mặt sau (+z); co dày / cao, kéo dài theo len
+            Piece(ground, "fence", new Vector3(sx * (len / 2 + 0.05f), 0.095f, 0.51f), 90).localScale = new Vector3(0.8f, 0.5f, len);
+        }
     }
 
     // Công trình: nhà mới mọc lên kèm bụi; nhà bị phá / bị lấy → khói
@@ -281,11 +356,12 @@ public class Table : MonoBehaviour
             {
                 Anim.Rise(b, fresh * 0.1f);
                 Anim.Puff(b.position + Vector3.up * 0.08f, Ui.Hex("#d8c8a8"), 14, 1.4f, 0.7f, 0.07f, 0.8f);
+                Sfx.Play("build");
                 fresh++;
             }
         }
         foreach (var id in pl.ids)
-            if (pl.ready && !now.Contains(id)) { Anim.Puff(pl.city.position + Vector3.up * 0.3f, Ui.Hex("#4a4440"), 22, 0.9f, 1.6f, 0.13f, 1.4f); break; }
+            if (pl.ready && !now.Contains(id)) { Anim.Puff(pl.city.position + Vector3.up * 0.3f, Ui.Hex("#4a4440"), 22, 0.9f, 1.6f, 0.13f, 1.4f); Sfx.Play("destroy"); break; }
         pl.ids = now;
     }
 
@@ -299,15 +375,22 @@ public class Table : MonoBehaviour
         int before = pl.gold;
         pl.gold = gold;
         bool anim = pl.ready && before >= 0;
-        if (anim && toBank)
+        if (anim && toBank && gold < before)
+        {
             for (int j = gold; j < before; j++) Anim.Fly(Temp(false), pl.coins.TransformPoint(CoinAt(j, width)), BankTop, (before - 1 - j) * 0.06f);
+            Sfx.Play("coin", 0.6f);
+        }
         foreach (Transform c in pl.coins) Destroy(c.gameObject);
         for (int j = 0; j < gold; j++)
         {
             var coin = Part(pl.coins, PrimitiveType.Cylinder, Ui.Gold, CoinAt(j, width), new Vector3(0.22f, 0.02f, 0.22f)).transform;
             if (anim && j >= before) Anim.Arc(coin, from, (j - before) * 0.07f);
         }
-        if (anim && gold > before) Anim.Puff(from, Ui.GoldHi, 8, 0.7f, 1.3f, 0.05f, 0.7f);
+        if (anim && gold > before)
+        {
+            Anim.Puff(from, Ui.GoldHi, 8, 0.7f, 1.3f, 0.05f, 0.7f);
+            Sfx.Play("coin");
+        }
     }
 
     // Bài trên tay tăng: lá úp bay từ from (chồng bài / người vừa mất bài) tới khu đất
@@ -315,6 +398,7 @@ public class Table : MonoBehaviour
     {
         if (pl.ready && pl.hand >= 0)
             for (int k = 0; k < Mathf.Min(hand - pl.hand, 4); k++) Anim.Fly(Temp(true), from, pl.root.position + Vector3.up * 0.3f, k * 0.12f);
+        if (pl.ready && pl.hand >= 0 && hand > pl.hand) Sfx.Play("card");
         pl.hand = hand;
     }
 
@@ -331,6 +415,7 @@ public class Table : MonoBehaviour
         {
             Anim.Rise(pl.crown, 0, 0.6f);
             Anim.Puff(pl.crown.TransformPoint(new Vector3(-width / 2 + 0.3f, 0.3f, -0.83f)), Ui.GoldHi, 14, 1f, 1.4f, 0.06f, 0.9f);
+            Sfx.Play("crown");
         }
     }
 
@@ -365,12 +450,13 @@ public class Table : MonoBehaviour
             Hover = tag.card;
             HoverOwner = tag.owner;
         }
-        if (Input.GetMouseButtonUp(0) && !overUi && !idle && (Input.mousePosition - downPos).sqrMagnitude < 100) Picked?.Invoke(Hover, HoverOwner);
+        // dragging = lúc chạm xuống không nằm trên giao diện: bấm nút trong hộp thoại (hộp đóng ngay) không "xuyên" xuống chọn nhà phía sau
+        if (Input.GetMouseButtonUp(0) && dragging && !overUi && !idle && (Input.mousePosition - downPos).sqrMagnitude < 100) Picked?.Invoke(Hover, HoverOwner);
         if (!Input.GetMouseButton(0)) dragging = false;
         if (dragging) { yaw += (Input.mousePosition.x - lastX) * 0.3f; lastX = Input.mousePosition.x; }
         else if (idle) yaw += Time.deltaTime * 5;
         if (!overUi) dist = Mathf.Clamp(dist - Input.mouseScrollDelta.y * 0.8f, 7, 22);
-        float d = Cam.aspect < 1 ? dist * 1.5f : dist; // màn dọc: lùi xa để thấy cả bàn
+        float d = dist * Mathf.Max(1, 0.95f / Cam.aspect); // màn dọc: lùi xa theo độ hẹp (điện thoại 390×844 ≈ ×2) để thấy cả khu đất 2 bên
         var rot = Quaternion.Euler(0, yaw, 0);
         Cam.transform.position = rot * (Quaternion.Euler(40, 0, 0) * new Vector3(0, 0, -d)); // 40°: thấy mặt tiền nhà, không chỉ mái
         Cam.transform.LookAt(rot * new Vector3(0, 0, -2.6f)); // nhìn lệch về phía mình để khu đất của mình không bị hàng bài che
