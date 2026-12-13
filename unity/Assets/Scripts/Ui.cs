@@ -178,6 +178,19 @@ public static class Ui
         return r;
     }
 
+    // Hàng có nền bo góc (ô ghế ngồi, nút gạt liền khối): con xếp ngang từ trái, lề ngang pad
+    public static RectTransform Tile(Transform parent, Color c, float spacing, int pad)
+    {
+        var r = Box(parent, c);
+        var h = r.gameObject.AddComponent<HorizontalLayoutGroup>();
+        h.padding = new RectOffset(pad, pad, 0, 0);
+        h.spacing = spacing;
+        h.childAlignment = TextAnchor.MiddleLeft;
+        h.childControlWidth = h.childControlHeight = true;
+        h.childForceExpandWidth = h.childForceExpandHeight = false;
+        return r;
+    }
+
     // Khung ngang tự co theo nội dung (thanh nút)
     public static RectTransform Bar(Transform parent)
     {

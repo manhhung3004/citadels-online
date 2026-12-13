@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Thay đổi — phòng chờ 2 cột (phương án A người dùng duyệt từ mockup)
+- Trái: mã bàn to + Mời bạn · QR, danh sách ghế (Chủ phòng / Bot / Bạn, × mời ra) và ô "+ Thêm bot · còn k ghế". Phải: Luật chơi (nút gạt liền khối, nhãn thẳng cột) và Ai được vào (công tắc Riêng tư / Khoá bàn có giải thích, mật khẩu); nút Bắt đầu to ở góc dưới phải. Điện thoại: xếp chồng, ghế 2 cột, phần quyền vào bàn thu gọn 1 dòng.
+
 ### Sửa lỗi — trang đầu trên điện thoại xoay ngang và iPad
 - Khung trang đầu không còn tràn khỏi màn / bị nút Menu đè: cỡ giao diện tính thẳng từ màn hình thay vì đọc canvas (canvas chỉ cập nhật khi vẽ khung nên lần dựng đầu ra cỡ sai). iPad dọc dùng bố cục 2 cột; màn ngang thấp tự bỏ logo khi cần chỗ cho ô mật khẩu.
 

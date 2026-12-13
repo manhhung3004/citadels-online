@@ -653,67 +653,188 @@ public class Client : MonoBehaviour
         });
     }
 
+    // Phòng chờ (phương án A người dùng duyệt): 1 khung chia 2 cột — trái: mã bàn + Mời bạn, các ghế (còn chỗ: ô "+ Thêm bot");
+    // phải: Luật chơi, Ai được vào, Bắt đầu ở đáy. Màn dọc hẹp: xếp chồng, phần giữa cuộn được, "Ai được vào" thu gọn 1 dòng
     void Lobby()
     {
         string hostId = (string)roomInfo["hostId"];
         bool host = hostId == id;
         var members = (JArray)roomInfo["members"];
         var o = roomInfo["options"] as JObject ?? new JObject();
-        bool custom = (string)o["castMode"] == "custom";
-        float iw = LobbyW - 50;
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, 0, LobbyW, 150 + members.Count * 40 + (host ? 6 : 5) * 46 + (custom ? 150 : 0));
-        var col = Ui.Column(p, 6, 20);
-        Ui.Label(col, T("Mã phòng ", "Room code ") + $"<color=#ffd987><b>{room}</b></color>", 24, Ui.Cream).Size(iw, 40);
-        foreach (var m in members)
+        int max = (int?)roomInfo["maxPlayers"] ?? 8, free = max - members.Count;
+        string seatsTitle = T($"Người chơi · {members.Count}/{max}", $"Players · {members.Count}/{max}");
+        bool side = W > H || W >= 700; // giống trang đầu: iPad dọc cũng 2 cột
+        float pad = side ? 20 : 12;
+        ScrollRect sr;
+        if (side)
         {
-            string tag = (bool?)m["isBot"] == true ? " · bot" : (string)m["id"] == hostId ? T(" · chủ phòng", " · host") : "";
-            var row = Ui.Row(col, 8).Size(iw, 34);
-            row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft; // hàng không có nút × vẫn thẳng cột
-            memberRows[(string)m["id"]] = row;
-            var av = AvatarOf(m);
-            Ui.Badge(Ui.Rect(row, "avatar").Size(32, 32), 32, AvatarColor(av), Icon(av));
-            Ui.Label(row, Esc((string)m["name"]) + $"<color=#a89c86>{tag}</color>", 18, Ui.Cream, false, TextAnchor.MiddleLeft).Size(iw - 82, 34);
-            string mid = (string)m["id"];
-            string mname = Esc((string)m["name"]);
-            if (host && mid != id) Ui.Btn(row, "×", () => Ask(T($"Mời {mname} ra khỏi phòng?", $"Remove {mname} from the room?"), T("Mời ra", "Remove"),
-                () => Emit("kick", new JObject { ["id"] = mid })), Ui.FieldBg, Ui.Cream, 20).Size(34, 34);
-        }
-        OptRow(col, host, T("Mục tiêu", "Goal"), "target", o["target"], (T("7 công trình", "7 districts"), 7), (T("8 công trình", "8 districts"), 8));
-        OptRow(col, host, T("Nhân vật", "Characters"), "castMode", o["castMode"], (T("Ngẫu nhiên", "Random"), "random"), (T("Tự chọn", "Custom"), "custom"), (T("Luật rừng", "Jungle"), "jungle"));
-        if (custom) CastGrid(col, host, o);
-        OptRow(col, host, T("Tốc độ bot", "Bot speed"), "botSpeed", o["botSpeed"], (T("Chậm", "Slow"), "slow"), (T("Vừa", "Normal"), "normal"), (T("Nhanh", "Fast"), "fast"));
-        OptRow(col, host, T("Danh sách", "Listing"), "private", o["private"] ?? new JValue(false), (T("Công khai", "Public"), false), (T("Riêng tư", "Private"), true));
-        OptRow(col, host, T("Người mới", "Newcomers"), "locked", o["locked"] ?? new JValue(false), (T("Cho vào", "Allowed"), false), (T("Khoá bàn", "Locked"), true));
-        bool hasPass = (bool?)o["hasPassword"] == true;
-        if (host)
-        {
-            var pr = Ui.Row(col, 6).Size(iw, 40);
-            Ui.Label(pr, T("Mật khẩu", "Password"), 14, Ui.Muted, false, TextAnchor.MiddleLeft).Size(86, 40);
-            if (hasPass)
-            {
-                Ui.Label(pr, T("Đã đặt mật khẩu", "Password set"), 14, Ui.GoldHi).Size(iw - 208, 36);
-                Ui.Btn(pr, T("Bỏ", "Remove"), () => Emit("setOption", new JObject { ["password"] = "" }), Ui.FieldBg, Ui.Cream, 13).Size(110, 36);
-            }
-            else
-            {
-                var pin = Ui.TextInput(pr, T("Đặt mật khẩu…", "Set a password…"), "").Size(iw - 178, 36);
-                Ui.Btn(pr, T("Đặt", "Set"), () => { var pw = pin.text.Trim(); if (pw != "") Emit("setOption", new JObject { ["password"] = pw }); }, Ui.Gold, Ui.Ink, 13).Size(80, 36);
-            }
-        }
-        else if (hasPass) Ui.Label(col, T("Bàn có mật khẩu", "Password-protected table"), 14, Ui.Muted).Size(iw, 40);
-        var bar = Ui.Row(col, 12).Size(iw, 48);
-        if (host)
-        {
-            Ui.Btn(bar, "+ Bot", () => Emit("addBot"), Ui.Cream).Size((iw - 24) / 3, 46);
-            Ui.Btn(bar, T("Bắt đầu", "Start"), () => Emit("start")).Size((iw - 24) / 3, 46);
-            Ui.Btn(bar, T("Mời bạn", "Invite"), () => { inviteOpen = !inviteOpen; Render(); }, Ui.FieldBg, Ui.Cream).Size((iw - 24) / 3, 46);
+            float pw = Mathf.Min(820, W - 24), lw = 300;
+            float ph = Mathf.Min(Mathf.Max(440, pad * 2 + 100 + (members.Count + 1) * 42, (string)o["castMode"] == "custom" ? 560 : 0), H - 88);
+            var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, Mathf.Min(-20, H / 2 - 76 - ph / 2), pw, ph);
+            var left = Ui.Column(Ui.Rect(p, "seats").At(0, 1, 0, 0, lw, ph), 8, (int)pad);
+            LobbyHead(left, lw - 2 * pad, true);
+            Heading(left, seatsTitle, lw - 2 * pad);
+            var seats = Ui.Scroll(Flex(left), out _);
+            foreach (var m in members) Seat(seats, m, hostId, host, false);
+            if (free > 0) FreeSeat(seats, host, free, false);
+            var line = Ui.Rect(p, "line").At(0, 0.5f, lw, 0, 1, ph - 24);
+            line.gameObject.AddComponent<Image>().color = new Color(Ui.Gold.r, Ui.Gold.g, Ui.Gold.b, 0.3f);
+            float rw = pw - lw - 1 - 2 * pad;
+            var right = Ui.Column(Ui.Rect(p, "options").Fill(lw + 1, 0, 0, 0), 8, (int)pad);
+            var opts = Ui.Scroll(Flex(right), out sr);
+            Heading(opts, T("Luật chơi", "Rules"));
+            LobbyRules(opts, host, rw - 8, o);
+            Ui.Rect(opts, "line").Size(0, 1).gameObject.AddComponent<Image>().color = new Color(Ui.Gold.r, Ui.Gold.g, Ui.Gold.b, 0.3f);
+            Heading(opts, T("Ai được vào", "Who can join"));
+            Access(opts, host, rw - 8, o);
+            StartBar(right, host, rw);
         }
         else
         {
-            Ui.Label(bar, T("Chờ chủ phòng bắt đầu…", "Waiting for the host…"), 16, Ui.Muted).Size(iw - 140, 46);
-            Ui.Btn(bar, T("Mời bạn", "Invite"), () => { inviteOpen = !inviteOpen; Render(); }, Ui.FieldBg, Ui.Cream).Size(110, 46);
+            float pw = W - 24, iw = pw - 2 * pad;
+            var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, -35, pw, H - 82);
+            var col = Ui.Column(p, 8, (int)pad);
+            LobbyHead(col, iw, false);
+            var list = Ui.Scroll(Flex(col), out sr);
+            Heading(list, seatsTitle);
+            var g = Ui.Grid(list, (iw - 14) / 2, 36, 2);
+            g.GetComponent<GridLayoutGroup>().spacing = new Vector2(6, 6);
+            foreach (var m in members) Seat(g, m, hostId, host, true);
+            if (free > 0) FreeSeat(g, host, free, true);
+            Heading(list, T("Luật chơi", "Rules"));
+            LobbyRules(list, host, iw - 8, o);
+            // Ai được vào: 1 dòng tóm tắt, bấm để mở / đóng phần chỉnh
+            bool hasPass = (bool?)o["hasPassword"] == true;
+            string sum = ((bool?)o["private"] == true ? T("Riêng tư", "Private") : T("Công khai", "Public"))
+                + ((bool?)o["locked"] == true ? T(", khoá", ", locked") : "") + (hasPass ? T(", có mật khẩu", ", password") : "");
+            var t = Ui.Tile(list, new Color(1, 1, 1, 0.05f), 6, 10).Size(0, 40);
+            Ui.Label(t, $"<color=#e8b54f><b>{T("Ai được vào", "Who can join")}</b></color>  {sum}", 13, Ui.Cream, false, TextAnchor.MiddleLeft).Size(iw - 90, 40);
+            Ui.Label(t, accessOpen ? T("Đóng", "Close") : T("Đổi", "Change"), 13, Ui.GoldHi, true, TextAnchor.MiddleRight).Size(50, 40);
+            var tb = t.gameObject.AddComponent<Button>();
+            tb.targetGraphic = t.GetComponent<Image>();
+            tb.onClick.AddListener(() => { Sfx.Play("click"); accessOpen = !accessOpen; Render(); });
+            if (accessOpen) Access(list, host, iw - 8, o);
+            StartBar(col, host, iw);
         }
+        // giữ chỗ đang cuộn khi vẽ lại (bấm tuỳ chọn → state mới → dựng lại cả màn)
+        Canvas.ForceUpdateCanvases();
+        sr.content.anchoredPosition = new Vector2(0, lobbyScroll);
+        sr.onValueChanged.AddListener(_ => lobbyScroll = sr.content.anchoredPosition.y);
         if (inviteOpen) InvitePanel();
+    }
+
+    float lobbyScroll;
+    bool accessOpen;
+
+    static RectTransform Flex(Transform col) // vùng giãn hết phần còn lại của cột
+    {
+        var r = Ui.Rect(col, "area");
+        var le = r.gameObject.AddComponent<LayoutElement>();
+        le.flexibleWidth = le.flexibleHeight = 1;
+        return r;
+    }
+
+    static Text Heading(Transform col, string s, float w = 0) => Ui.Label(col, s.ToUpperInvariant(), 12, Ui.Gold, true, TextAnchor.MiddleLeft).Size(w, 22);
+
+    // Mã bàn to + nút Mời bạn (QR)
+    void LobbyHead(Transform col, float w, bool big)
+    {
+        float h = big ? 62 : 52;
+        var row = Ui.Row(col, 8).Size(w, h);
+        var code = Ui.Rect(row, "code").Size(w - 140, h);
+        Ui.Label(code, T("Mã bàn", "Table code"), 12, Ui.Muted, false, TextAnchor.UpperLeft);
+        Ui.Label(code, room, big ? 36 : 28, Ui.GoldHi, true, TextAnchor.LowerLeft);
+        Ui.Btn(row, T("Mời bạn · QR", "Invite · QR"), () => { inviteOpen = !inviteOpen; Render(); }, Ui.FieldBg, Ui.Cream, 14).Size(132, 40);
+    }
+
+    // 1 ghế: avatar, tên, nhãn Chủ phòng / Bot / Bạn (màn hẹp bỏ nhãn), nút × để chủ phòng mời ra
+    void Seat(Transform parent, JToken m, string hostId, bool host, bool small)
+    {
+        string mid = (string)m["id"], mname = Esc((string)m["name"]);
+        var row = Ui.Tile(parent, new Color(1, 1, 1, 0.05f), 8, 6).Size(0, 36);
+        memberRows[mid] = row;
+        var av = AvatarOf(m);
+        float a = small ? 22 : 26;
+        Ui.Badge(Ui.Rect(row, "avatar").Size(a, a), a, AvatarColor(av), Icon(av));
+        Ui.Label(row, mname, small ? 13 : 15, Ui.Cream, false, TextAnchor.MiddleLeft).verticalOverflow = VerticalWrapMode.Truncate;
+        void Tag(string s, Color bg, Color fg) => Ui.Label(Ui.Box(row, bg).Size(12 + 6.5f * s.Length, 18), s, 10, fg, true);
+        if (!small)
+        {
+            if (mid == hostId) Tag(T("Chủ phòng", "Host"), new Color(Ui.Gold.r, Ui.Gold.g, Ui.Gold.b, 0.18f), Ui.GoldHi);
+            if ((bool?)m["isBot"] == true) Tag("Bot", new Color(1, 1, 1, 0.1f), Ui.Muted);
+            if (mid == id) Tag(T("Bạn", "You"), new Color(0.21f, 0.6f, 0.35f, 0.3f), Ui.Hex("#8fe0a8"));
+        }
+        Flex(row).GetComponent<LayoutElement>().flexibleHeight = 0; // đẩy nút × sang mép phải
+        if (host && mid != id) Ui.Btn(row, "×", () => Ask(T($"Mời {mname} ra khỏi phòng?", $"Remove {mname} from the room?"), T("Mời ra", "Remove"),
+            () => Emit("kick", new JObject { ["id"] = mid })), Color.clear, Ui.Muted, 18).Size(34, 30); // hẹp quá thì chữ × rớt xuống dòng 2
+    }
+
+    // Ô còn chỗ: chủ phòng bấm để thêm bot, người khác chỉ thấy số ghế trống
+    void FreeSeat(Transform parent, bool host, int free, bool small)
+    {
+        var t = Ui.Tile(parent, new Color(Ui.Gold.r, Ui.Gold.g, Ui.Gold.b, host ? 0.12f : 0.05f), 8, 10).Size(0, 36);
+        string left = T($"còn {free} ghế", $"{free} seats left");
+        Ui.Label(t, !host ? T($"{free} ghế trống", $"{free} empty seats") : small ? T("+ Thêm bot", "+ Add bot")
+            : T("+ Thêm bot", "+ Add bot") + $"<color=#a89c86>  · {left}</color>", 14, host ? Ui.GoldHi : Ui.Muted, host, TextAnchor.MiddleLeft);
+        if (!host) return;
+        var b = t.gameObject.AddComponent<Button>();
+        b.targetGraphic = t.GetComponent<Image>();
+        b.onClick.AddListener(() => { Sfx.Play("click"); Emit("addBot"); });
+    }
+
+    void LobbyRules(Transform col, bool host, float w, JObject o)
+    {
+        OptRow(col, host, w, T("Mục tiêu", "Goal"), "target", o["target"], (T("7 công trình", "7 districts"), 7), (T("8 công trình", "8 districts"), 8));
+        OptRow(col, host, w, T("Nhân vật", "Characters"), "castMode", o["castMode"], (T("Ngẫu nhiên", "Random"), "random"), (T("Tự chọn", "Custom"), "custom"), (T("Luật rừng", "Jungle"), "jungle"));
+        if ((string)o["castMode"] == "custom") CastGrid(col, host, w, o);
+        OptRow(col, host, w, T("Tốc độ bot", "Bot speed"), "botSpeed", o["botSpeed"], (T("Chậm", "Slow"), "slow"), (T("Vừa", "Normal"), "normal"), (T("Nhanh", "Fast"), "fast"));
+    }
+
+    // Riêng tư / Khoá bàn (công tắc có giải thích) + mật khẩu
+    void Access(Transform col, bool host, float w, JObject o)
+    {
+        Switch(col, host, w, T("Riêng tư", "Private"), T("ẩn khỏi danh sách bàn", "hidden from the table list"), "private", (bool?)o["private"] == true);
+        Switch(col, host, w, T("Khoá bàn", "Locked"), T("không nhận người mới", "no newcomers"), "locked", (bool?)o["locked"] == true);
+        bool hasPass = (bool?)o["hasPassword"] == true;
+        if (host)
+        {
+            var pr = Ui.Row(col, 8).Size(w, 38);
+            if (hasPass)
+            {
+                Ui.Label(pr, T("Đã đặt mật khẩu", "Password set"), 14, Ui.GoldHi, false, TextAnchor.MiddleLeft).Size(w - 128, 36);
+                Ui.Btn(pr, T("Bỏ mật khẩu", "Remove"), () => Emit("setOption", new JObject { ["password"] = "" }), Ui.FieldBg, Ui.Cream, 13).Size(120, 34);
+            }
+            else
+            {
+                var pin = Ui.TextInput(pr, T("Mật khẩu (để trống = không)", "Password (blank = none)"), "").Size(w - 78, 36);
+                Ui.Btn(pr, T("Đặt", "Set"), () => { var pw = pin.text.Trim(); if (pw != "") Emit("setOption", new JObject { ["password"] = pw }); }, Ui.FieldBg, Ui.Cream, 13).Size(70, 34);
+            }
+        }
+        else if (hasPass) Ui.Label(col, T("Bàn có mật khẩu", "Password-protected table"), 14, Ui.Muted, false, TextAnchor.MiddleLeft).Size(w, 30);
+    }
+
+    void Switch(Transform col, bool host, float w, string label, string hint, string field, bool on)
+    {
+        var row = Ui.Row(col, 10).Size(w, 30);
+        row.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+        row.gameObject.AddComponent<Image>().color = Color.clear; // cả hàng là vùng bấm
+        var sw = Ui.Box(row, on ? Ui.District("green") : new Color(1, 1, 1, 0.15f)).Size(38, 22);
+        Ui.Box(sw, Ui.Cream).At(on ? 1 : 0, 0.5f, on ? -3 : 3, 0, 16, 16);
+        Ui.Label(row, $"{label}  <color=#a89c86><size=12>— {hint}</size></color>", 14, Ui.Cream, false, TextAnchor.MiddleLeft).Size(w - 48, 30);
+        var b = row.gameObject.AddComponent<Button>();
+        b.transition = Selectable.Transition.None;
+        b.interactable = host;
+        b.onClick.AddListener(() => { Sfx.Play("click"); Emit("setOption", new JObject { [field] = !on }); });
+    }
+
+    // Nút Bắt đầu (chủ phòng) / dòng chờ (người khác) ở đáy cột
+    void StartBar(Transform col, bool host, float w)
+    {
+        var bar = Ui.Row(col, 10).Size(w, 50);
+        if (!host) { Ui.Label(bar, T("Chờ chủ phòng bắt đầu…", "Waiting for the host…"), 16, Ui.Muted).Size(w, 50); return; }
+        bool wide = w > 380;
+        if (wide) Ui.Label(bar, T("Cần ít nhất 2 người · ghế trống không cần lấp", "At least 2 players · empty seats are fine"), 12, Ui.Muted, false, TextAnchor.MiddleLeft).Size(w - 210, 50);
+        Ui.Btn(bar, T("Bắt đầu", "Start"), () => Emit("start"), null, null, 19).Size(wide ? 200 : w, 50);
     }
 
     // Khung mời: mã QR (điện thoại quét), link, nút Chép link / Chia sẻ (máy có bảng chia sẻ) / Đóng
@@ -736,28 +857,29 @@ public class Client : MonoBehaviour
         Ui.Btn(row, T("Đóng", "Close"), () => { inviteOpen = false; Render(); }, Ui.FieldBg, Ui.Cream).Size(80, 42);
     }
 
-    float LobbyW => Mathf.Min(460, W - 24); // khung phòng chờ (co theo màn dọc nhỏ)
-
-    // 1 hàng tuỳ chọn phòng: nhãn + các nút (đang chọn tô vàng); chỉ chủ phòng đổi được
-    void OptRow(Transform col, bool host, string label, string field, JToken cur, params (string text, JToken val)[] opts)
+    // 1 hàng tuỳ chọn phòng: nhãn + nút gạt liền khối (đang chọn tô vàng); chỉ chủ phòng đổi được. Hẹp: nhãn nằm trên
+    void OptRow(Transform col, bool host, float w, string label, string field, JToken cur, params (string text, JToken val)[] opts)
     {
-        float iw = LobbyW - 50, bw = Mathf.Min(102, (iw - 86 - 6 * opts.Length) / opts.Length);
-        var row = Ui.Row(col, 6).Size(iw, 40);
-        Ui.Label(row, label, 14, Ui.Muted, false, TextAnchor.MiddleLeft).Size(86, 40);
+        bool stack = w < 360;
+        if (stack) Ui.Label(col, label, 12, Ui.Muted, false, TextAnchor.LowerLeft).Size(w, 16);
+        var row = Ui.Row(col, 10).Size(w, 38);
+        if (!stack) Ui.Label(row, label, 14, Ui.Muted, false, TextAnchor.MiddleLeft).Size(96, 38);
+        var seg = Ui.Tile(row, new Color(1, 1, 1, 0.07f), 3, 3).Size(stack ? w : w - 106, 38);
+        seg.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = true;
         foreach (var (text, val) in opts)
         {
             bool on = JToken.DeepEquals(cur, val);
-            Ui.Btn(row, text, () => Emit("setOption", new JObject { [field] = val }), on ? Ui.Gold : Ui.FieldBg, on ? Ui.Ink : Ui.Cream, 13).Size(bw, 36).interactable = host;
+            Ui.Btn(seg, text, () => Emit("setOption", new JObject { [field] = val }), on ? Ui.Gold : Color.clear, on ? Ui.Ink : Ui.Cream, 13).Size(10, 32).interactable = host;
         }
     }
 
     // Bộ nhân vật tự chọn: mỗi ô 1 số, bấm để đổi sang nhân vật khác cùng số (số 9 có thể bỏ)
-    void CastGrid(Transform col, bool host, JObject o)
+    void CastGrid(Transform col, bool host, float w, JObject o)
     {
         NeedCards();
         var all = cards?["characters"] as JArray ?? new JArray();
         var chars = (o["chars"] as JArray ?? new JArray()).Select(x => (string)x).ToList();
-        var g = Ui.Grid(col, Mathf.Min(128, (LobbyW - 66) / 3), 34, 3);
+        var g = Ui.Grid(col, Mathf.Min(150, (w - 16) / 3), 34, 3);
         g.GetComponent<GridLayoutGroup>().spacing = new Vector2(8, 8);
         for (int r = 1; r <= 9; r++)
         {

@@ -130,6 +130,7 @@ class Room {
       code: this.code,
       hostId: this.hostId,
       options: { ...opts, locked: !!opts.locked, hasPassword: !!password },
+      maxPlayers: this.maxPlayers(),
       chat: this.chat.slice(-50),
       members: this.members.map((m) => ({ id: m.id, name: m.name, isBot: m.isBot, online: m.isBot || !!m.online, voice: m.voice || null, avatar: m.avatar || '' })),
       started: !!this.game,
