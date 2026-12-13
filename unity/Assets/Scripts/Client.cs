@@ -394,32 +394,47 @@ public class Client : MonoBehaviour
     // ---------- vẽ ----------
     void Render()
     {
-        if (root) Destroy(root.gameObject);
-        seats.Clear();
-        memberRows.Clear();
-        speakers.Clear();
-        popNow = barNow = null;
-        root = Ui.Rect(canvas.transform, "screen").Fill();
-        Ui.Vignette(root);
-        if (room == null) Home();
-        else if (roomInfo == null) Ui.Label(root, T("Đang kết nối…", "Connecting…"), 22, Ui.Cream);
-        else if (game == null) Lobby();
-        else Play();
-        if (sheet != "rules" && (roomInfo == null || (game == null && sheet != "chat"))) sheet = null; // nhật ký / thành phố chỉ có khi đang chơi
-        if (game == null) inspect = null;
-        if (inspect != null) Inspect();
-        if (sheet != null) Sheet();
-        TopBar();
-        if (emotePick && roomInfo != null)
-            Emotes.Picker(root, En, k => { emotePick = false; Emit("emote", k); Render(); }).At(1, 1, -12, -70, Emotes.PickerW, Emotes.PickerH);
-        if (avatarPick) AvatarPicker();
-        if (askYes != null) Confirm();
-        var box = Ui.Box(root, new Color(0.5f, 0.12f, 0.08f, 0.95f)).At(0.5f, 1, 0, Portrait ? -198 : -74, Mathf.Min(520, W - 24), 44);
-        toast = Ui.Label(box, toastText, 16, Color.white);
-        box.gameObject.SetActive(Time.unscaledTime < toastUntil);
-        ChatBox();
-        popShown = popNow;
-        barShown = barNow;
+        try
+        {
+            if (root) Destroy(root.gameObject);
+            seats.Clear();
+            memberRows.Clear();
+            speakers.Clear();
+            popNow = barNow = null;
+            root = Ui.Rect(canvas.transform, "screen").Fill();
+            Ui.Vignette(root);
+            if (room == null) Home();
+            else if (roomInfo == null) Ui.Label(root, T("Đang kết nối…", "Connecting…"), 22, Ui.Cream);
+            else if (game == null) Lobby();
+            else Play();
+            if (sheet != "rules" && (roomInfo == null || (game == null && sheet != "chat"))) sheet = null; // nhật ký / thành phố chỉ có khi đang chơi
+            if (game == null) inspect = null;
+            if (inspect != null) Inspect();
+            if (sheet != null) Sheet();
+            TopBar();
+            if (emotePick && roomInfo != null)
+                Emotes.Picker(root, En, k => { emotePick = false; Emit("emote", k); Render(); }).At(1, 1, -12, -70, Emotes.PickerW, Emotes.PickerH);
+            if (avatarPick) AvatarPicker();
+            if (askYes != null) Confirm();
+            var box = Ui.Box(root, new Color(0.5f, 0.12f, 0.08f, 0.95f)).At(0.5f, 1, 0, Portrait ? -198 : -74, Mathf.Min(520, W - 24), 44);
+            toast = Ui.Label(box, toastText, 16, Color.white);
+            box.gameObject.SetActive(Time.unscaledTime < toastUntil);
+            ChatBox();
+            popShown = popNow;
+            barShown = barNow;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"Render lỗi: {ex}");
+            if (root == null)
+            {
+                root = Ui.Rect(canvas.transform, "screen").Fill();
+            }
+            var lblErr = Ui.Label(root, T("Lỗi hiển thị game", "Game display error"), 20, Ui.Cream);
+            lblErr.rectTransform.At(0.5f, 0.5f, 0, 0, 400, 100);
+            popShown = popNow = null;
+            barShown = barNow = null;
+        }
     }
 
     void Ask(string text, string yesText, Action yes, bool turn = false)
