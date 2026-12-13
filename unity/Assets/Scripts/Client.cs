@@ -1142,11 +1142,12 @@ public class Client : MonoBehaviour
     // màn dọc nhỏ trên thanh lượt, màn ngang nhỏ trên hàng bài
     void ZoomBar()
     {
-        var p = Ui.Box(root, Ui.Panel).At(1, 0, -12, Portrait ? 292 : Compact ? 132 : 12, 72, 132);
+        float bw = Compact ? 60 : 52, bh = Compact ? 36 : 30;
+        var p = Ui.Box(root, Ui.Panel).At(1, 0, -12, Portrait ? 292 : Compact ? 132 : 12, bw + 12, bh * 3 + 24);
         var col = Ui.Column(p, 6, 6);
-        Ui.Btn(col, "+", () => table.Zoom(-2.5f), Ui.FieldBg, Ui.Cream, 22).Size(60, 36);
-        Ui.Btn(col, "–", () => table.Zoom(2.5f), Ui.FieldBg, Ui.Cream, 22).Size(60, 36);
-        Ui.Btn(col, T("Đặt lại", "Reset"), table.ResetView, Ui.FieldBg, Ui.Cream, 12).Size(60, 36);
+        Ui.Btn(col, "+", () => table.Zoom(-2.5f), Ui.FieldBg, Ui.Cream, Compact ? 22 : 18).Size(bw, bh);
+        Ui.Btn(col, "–", () => table.Zoom(2.5f), Ui.FieldBg, Ui.Cream, Compact ? 22 : 18).Size(bw, bh);
+        Ui.Btn(col, T("Đặt lại", "Reset"), table.ResetView, Ui.FieldBg, Ui.Cream, Compact ? 12 : 11).Size(bw, bh);
     }
 
     void Speaker(RectTransform box, string sid)
@@ -1163,8 +1164,8 @@ public class Client : MonoBehaviour
     {
         bool acting = (int?)game["actor"] == i;
         int badges = (p["chars"] as JArray)?.Count ?? 0;
-        float s = Portrait ? 0.6f : 0.75f; // màn dọc nhỏ: nhãn nhỏ hơn cho đỡ che khu đất
-        var r = Ui.Box(root, acting ? new Color(0.3f, 0.22f, 0.07f, 0.96f) : Ui.Panel).At(0.5f, 0.5f, 0, 0, (253 + badges * 55) * s, 69 * s);
+        float s = Portrait ? 0.52f : 0.60f; // nhãn gọn quanh bàn, không che khu đất
+        var r = Ui.Box(root, acting ? new Color(0.3f, 0.22f, 0.07f, 0.96f) : Ui.Panel).At(0.5f, 0.5f, 0, 0, (228 + badges * 52) * s, 64 * s);
         r.anchorMin = r.anchorMax = Vector2.zero; // vị trí đặt theo pixel trong LateUpdate
         PlayerInfo(r, p, s);
         Speaker(r, (string)p["id"]);
@@ -1173,9 +1174,9 @@ public class Client : MonoBehaviour
             var o = r.gameObject.AddComponent<Outline>();
             o.effectColor = Ui.GoldHi;
             o.effectDistance = new Vector2(2, -2);
-            r.localScale = Vector3.one * 1.1f;
+            r.localScale = Vector3.one * 1.06f;
         }
-        else r.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
+        else r.gameObject.AddComponent<CanvasGroup>().alpha = 0.68f;
         r.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + i; Render(); });
         return r;
     }
@@ -1185,12 +1186,13 @@ public class Client : MonoBehaviour
     // huy hiệu nhân vật của mình; bấm để xem thành phố mình
     void Dock(JToken p, int me)
     {
-        dockW = Mathf.Max(260, 236 + ((p["chars"] as JArray)?.Count ?? 0) * 54);
+        float ds = Portrait ? 0.92f : 0.84f;
+        dockW = Mathf.Max(216, (228 + ((p["chars"] as JArray)?.Count ?? 0) * 52) * ds);
         // màn dọc nhỏ: lên trên (dưới thanh trên), rộng hết màn → hàng bài ở đáy được cả bề ngang
-        var d = Portrait ? Ui.Box(root, Ui.Panel).At(0, 1, 12, -70, W - 24, 70) : Ui.Box(root, Ui.Panel).At(0, 0, 14, 12, dockW, 70);
+        var d = Portrait ? Ui.Box(root, Ui.Panel).At(0, 1, 12, -70, W - 24, 64) : Ui.Box(root, Ui.Panel).At(0, 0, 14, 12, dockW, 58);
         dock = d;
         d.gameObject.AddComponent<Button>().onClick.AddListener(() => { sheet = "city" + me; Render(); });
-        PlayerInfo(d, p, 1);
+        PlayerInfo(d, p, ds);
         Speaker(d, id);
     }
 
@@ -1718,16 +1720,18 @@ public class Client : MonoBehaviour
     void TopBar()
     {
         bool isMember = (roomInfo?["members"] as JArray)?.Any(m => (string)m["id"] == id) == true;
-        var right = Ui.Bar(root).At(1, 1, -12, -12, 0, 52);
+        float bh = Compact ? 40 : 34;
+        int fs = Compact ? 16 : 14;
+        var right = Ui.Bar(root).At(1, 1, -12, -12, 0, Compact ? 52 : 44);
         // Đồng hồ đếm giờ chỉ hiện khi tới mình (chọn nhân vật / hành động) — lượt người khác không để ô trống
-        clock = deadline > 0 && game != null && (int?)game["actor"] == (int?)game["me"] ? Ui.Label(right, "", 18, Ui.GoldHi, true).Size(56, 40) : null;
+        clock = deadline > 0 && game != null && (int?)game["actor"] == (int?)game["me"] ? Ui.Label(right, "", Compact ? 18 : 16, Ui.GoldHi, true).Size(50, bh) : null;
         if (roomInfo != null)
         {
             int unread = (roomInfo["chat"] as JArray ?? new JArray()).Count(m => (double)m["at"] > chatSeenAt);
-            Ui.Btn(right, unread > 0 && sheet != "chat" ? $"Chat ({unread})" : "Chat", () => Toggle("chat"), sheet == "chat" ? Ui.Gold : unread > 0 ? Ui.Danger : Ui.FieldBg, sheet == "chat" ? Ui.Ink : Ui.Cream).Size(unread > 0 ? 96 : 70, 40);
+            Ui.Btn(right, unread > 0 && sheet != "chat" ? $"Chat ({unread})" : "Chat", () => Toggle("chat"), sheet == "chat" ? Ui.Gold : unread > 0 ? Ui.Danger : Ui.FieldBg, sheet == "chat" ? Ui.Ink : Ui.Cream, fs).Size(unread > 0 ? 88 : 64, bh);
             if (isMember)
                 Ui.Btn(right, T("Biểu cảm", "Emote"), () => { emotePick = !emotePick; menu = false; Render(); },
-                    emotePick ? Ui.Gold : Ui.FieldBg, emotePick ? Ui.Ink : Ui.Cream).Size(96, 40);
+                    emotePick ? Ui.Gold : Ui.FieldBg, emotePick ? Ui.Ink : Ui.Cream, fs).Size(88, bh);
         }
         // Màn nhỏ: các nút còn lại gom vào Menu — bấm mở 1 cột nút ngay dưới thanh, chọn xong thì đóng
         bool log = roomInfo != null && game != null;
@@ -1736,7 +1740,7 @@ public class Client : MonoBehaviour
         float bw = 0; // bề ngang nút trong cột Menu (0 = nút trên thanh, giữ cỡ riêng từng nút)
         if (Compact)
         {
-            Ui.Btn(right, "Menu", () => { menu = !menu; emotePick = false; Render(); }, menu ? Ui.Gold : Ui.FieldBg, menu ? Ui.Ink : Ui.Cream).Size(80, 40);
+            Ui.Btn(right, "Menu", () => { menu = !menu; emotePick = false; Render(); }, menu ? Ui.Gold : Ui.FieldBg, menu ? Ui.Ink : Ui.Cream, fs).Size(80, bh);
             if (!menu) return;
             int n = 4 + (log ? 1 : 0) + (room != null ? 1 : 0) + (voice ? (Voice.On ? 2 : 1) : 0);
             more = Ui.Column(Ui.Box(root, Ui.Panel).At(1, 1, -12, -70, 180, n * 48 + 12), 8, 6);
@@ -1744,27 +1748,27 @@ public class Client : MonoBehaviour
         }
         Action M(Action a) => () => { menu = false; a(); };
         if (voice && !Voice.On) // thoại: Join phải gọi ngay trong cú bấm (trình duyệt xin quyền micro)
-            Ui.Btn(more, Voice.Busy ? T("Đang bật…", "Starting…") : T("Thoại", "Voice"), M(Voice.Join), Ui.District("green"), Color.white).Size(bw > 0 ? bw : 80, 40).interactable = !Voice.Busy;
+            Ui.Btn(more, Voice.Busy ? T("Đang bật…", "Starting…") : T("Thoại", "Voice"), M(Voice.Join), Ui.District("green"), Color.white, fs).Size(bw > 0 ? bw : 72, bh).interactable = !Voice.Busy;
         if (voice && Voice.On)
         {
-            Ui.Btn(more, Voice.Muted ? T("Bật mic", "Unmute") : T("Tắt mic", "Mute mic"), M(() => Voice.SetMuted(!Voice.Muted)), Voice.Muted ? Ui.Danger : Ui.District("green"), Color.white).Size(bw > 0 ? bw : 90, 40);
-            Ui.Btn(more, T("Rời thoại", "Leave voice"), M(Voice.Leave), Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 100, 40);
+            Ui.Btn(more, Voice.Muted ? T("Bật mic", "Unmute") : T("Tắt mic", "Mute mic"), M(() => Voice.SetMuted(!Voice.Muted)), Voice.Muted ? Ui.Danger : Ui.District("green"), Color.white, fs).Size(bw > 0 ? bw : 84, bh);
+            Ui.Btn(more, T("Rời thoại", "Leave voice"), M(Voice.Leave), Ui.FieldBg, Ui.Cream, fs).Size(bw > 0 ? bw : 94, bh);
         }
-        if (log) Ui.Btn(more, T("Nhật ký", "Log"), M(() => Toggle("log")), sheet == "log" ? Ui.Gold : Ui.FieldBg, sheet == "log" ? Ui.Ink : Ui.Cream).Size(bw > 0 ? bw : 90, 40);
-        Ui.Btn(more, T("Luật", "Rules"), M(() => Toggle("rules")), sheet == "rules" ? Ui.Gold : Ui.FieldBg, sheet == "rules" ? Ui.Ink : Ui.Cream).Size(bw > 0 ? bw : 70, 40);
-        Ui.Btn(more, bw > 0 ? (En ? "Tiếng Việt" : "English") : En ? "VI" : "EN", M(() => { En = !En; PlayerPrefs.SetInt("citadels-en", En ? 1 : 0); Render(); }), Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 56, 40);
-        Ui.Btn(more, Sfx.Muted ? T("Bật âm", "Sound") : T("Tắt âm", "Mute"), M(() => { Sfx.Muted = !Sfx.Muted; Render(); }), Sfx.Muted ? Ui.Danger : Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 84, 40);
-        Ui.Btn(more, Music.Muted ? T("Bật nhạc", "Music on") : T("Tắt nhạc", "Music off"), M(() => { Music.Muted = !Music.Muted; Render(); }), Music.Muted ? Ui.Danger : Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 90, 40);
+        if (log) Ui.Btn(more, T("Nhật ký", "Log"), M(() => Toggle("log")), sheet == "log" ? Ui.Gold : Ui.FieldBg, sheet == "log" ? Ui.Ink : Ui.Cream, fs).Size(bw > 0 ? bw : 82, bh);
+        Ui.Btn(more, T("Luật", "Rules"), M(() => Toggle("rules")), sheet == "rules" ? Ui.Gold : Ui.FieldBg, sheet == "rules" ? Ui.Ink : Ui.Cream, fs).Size(bw > 0 ? bw : 62, bh);
+        Ui.Btn(more, bw > 0 ? (En ? "Tiếng Việt" : "English") : En ? "VI" : "EN", M(() => { En = !En; PlayerPrefs.SetInt("citadels-en", En ? 1 : 0); Render(); }), Ui.FieldBg, Ui.Cream, fs).Size(bw > 0 ? bw : 48, bh);
+        Ui.Btn(more, Sfx.Muted ? T("Bật âm", "Sound") : T("Tắt âm", "Mute"), M(() => { Sfx.Muted = !Sfx.Muted; Render(); }), Sfx.Muted ? Ui.Danger : Ui.FieldBg, Ui.Cream, fs).Size(bw > 0 ? bw : 76, bh);
+        Ui.Btn(more, Music.Muted ? T("Bật nhạc", "Music on") : T("Tắt nhạc", "Music off"), M(() => { Music.Muted = !Music.Muted; Render(); }), Music.Muted ? Ui.Danger : Ui.FieldBg, Ui.Cream, fs).Size(bw > 0 ? bw : 94, bh);
         if (room != null) Ui.Btn(more, T("Rời", "Leave"), M(() => Ask(isMember && game != null && (string)game["phase"] != "ended"
             ? T("Rời bàn? Bot sẽ chơi thay bạn tới hết ván.", "Leave the table? A bot will play for you until the game ends.")
-            : T("Rời phòng?", "Leave the room?"), T("Rời", "Leave"), Leave)), Ui.FieldBg, Ui.Cream).Size(bw > 0 ? bw : 70, 40);
+            : T("Rời phòng?", "Leave the room?"), T("Rời", "Leave"), Leave)), Ui.FieldBg, Ui.Cream, fs).Size(bw > 0 ? bw : 62, bh);
     }
 
     // ---------- chữ ----------
 
     string CharName(int r)
     {
-        var c = game["cast"]?[r.ToString()] as JObject;
+        var c = (game["cast"] as JObject)?[r.ToString()] as JObject;
         string n = c == null ? "?" : (string)c[En ? "nameEn" : "name"];
         return $"{r}·{n}";
     }
