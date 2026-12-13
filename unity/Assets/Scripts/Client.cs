@@ -1240,12 +1240,12 @@ public class Client : MonoBehaviour
             if (why != null)
             {
                 var wp = Ui.Box(card, new Color(0.45f, 0.1f, 0.08f, 0.92f)).At(0.5f, 0, 0, 4, 102, 18);
-                var wl = Ui.Label(wp, why, 10, Color.white, true);
-                wl.rectTransform.Fill(4, 1, 4, 1);
-                wl.verticalOverflow = VerticalWrapMode.Truncate;
-                wl.resizeTextForBestFit = true;
-                wl.resizeTextMinSize = 7;
-                wl.resizeTextMaxSize = 10;
+                var wlabel = Ui.Label(wp, why, 10, Color.white, true);
+                wlabel.rectTransform.Fill(4, 1, 4, 1);
+                wlabel.verticalOverflow = VerticalWrapMode.Truncate;
+                wlabel.resizeTextForBestFit = true;
+                wlabel.resizeTextMinSize = 7;
+                wlabel.resizeTextMaxSize = 10;
             }
             card.At(0.5f, 0, off * step, -off * off * 1.5f, 112, 160);
             card.localRotation = Quaternion.Euler(0, 0, -off * 2.5f);
