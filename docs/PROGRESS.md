@@ -1,14 +1,14 @@
 # Tiến độ dự án — Citadels Online
 
 > File bàn giao giữa các phiên làm việc. **Đọc file này đầu tiên khi tiếp tục.**
-> Cập nhật lần cuối: 2026-12-11 (Unity thành client chính, gỡ UI web cũ — mục 29, 30).
+> Cập nhật lần cuối: 2026-12-13 (mục 41–44). **Bàn giao cho model khác: đọc `docs/HANDOFF.md`** (trạng thái, việc tiếp, quy trình build / test / deploy, bẫy đã gặp).
 
 ## Trạng thái nhanh
 
-- Game **chơi được trọn vẹn**: 2–7 người, phòng chơi, bot, chat, luật cổ điển đầy đủ.
-- Version `3.0.0` (tag `v3.0.0`, 2026-12-05, nhánh `main-cloudflare`); các thay đổi sau đó nằm trong mục `[Unreleased]` của `CHANGELOG.md`.
-- Test: `npm test` → 40 unit test + 1400 ván bot mô phỏng (có hết giờ ngẫu nhiên & Luật rừng), **tất cả pass**. Test giao diện chạy Edge thật: view `uxtest traymin clocktest sfx avatartest` (đọc kết quả qua tiêu đề trang).
-- Git: mỗi tính năng 1 nhánh → người dùng tự tạo PR & merge trên GitHub (máy không có `gh`; đưa link `compare/main...<nhánh>?expand=1&title=…&body=…`). Chỉ commit/push khi được yêu cầu.
+- Game **chơi được trọn vẹn**: 2–8 người, bot, chat, thoại, biểu cảm, bộ nhân vật cổ điển + 2016 (đủ 27 nhân vật, công trình tím 2016), Luật rừng, link mời / QR, danh sách bàn, khoá bàn / mật khẩu, giữ bàn khi F5.
+- Client: Unity 6 WebGL (`unity/`, bản build ở `public/`). Chạy thật trên Cloudflare: push nhánh **`main-cloudflare`** → tự deploy.
+- Test: `npm test` → 63 test + 1400 ván bot mô phỏng, **tất cả pass**. Test giao diện: `scripts/e2e/` (Edge headless).
+- Git: làm thẳng trên `main-cloudflare`; người dùng đã cho phép push sau khi test đạt. Thay đổi sau `v3.0.0` nằm trong `[Unreleased]` của `CHANGELOG.md`.
 
 ## Cách chạy
 
@@ -97,17 +97,11 @@ Công cụ preview của UI web cũ (`scripts/preview/`) đã gỡ cùng UI cũ 
 
 ## Việc tiếp theo (gợi ý, theo ưu tiên)
 
-0a. **Song ngữ VI/EN** (xem CHANGELOG và quy ước trong CLAUDE.md): server gửi `text`+`en`, `events`+`eventsEn`, `{vi,en}` lỗi; client `tx()`. Thêm chữ mới nhớ viết cả tiếng Anh. Cần người dùng đọc thử bản tiếng Anh.
-0. Người dùng **chơi thử bộ nhân vật 2016** (chọn ở phòng chờ) và phản hồi; cân nhắc cho Thẩm phán / Hồng y / Hoàng đế bị ám sát tự chọn thay vì tự động. Còn thiếu 6 công trình tím 2016 (Hang trộm, Giàn giáo, Kho vũ khí, Nghĩa trang, Bảo tàng, Nhà hát).
-1. Người dùng **chơi thử bản 3D** và phản hồi (góc camera, kích thước nhà, hiệu năng máy yếu).
-2. **Commit lần đầu** khi người dùng hài lòng, rồi chốt `[Unreleased]` thành `1.2.0` (`/release minor`).
-3. Ý tưởng 3D tiếp: camera tự bay tới thành phố người đang chơi; hiệu ứng ám sát/trộm trong cảnh 3D; trời ngày/đêm theo vòng; mô hình chi tiết hơn cho công trình tím.
-4. Kiểm tra trên điện thoại thật: khung 3D (cảm ứng xoay/zoom), overlay thông báo, cửa sổ luật chơi.
-4. Nghĩa địa: hỏi người chơi có muốn trả 1 vàng không (hiện tự động).
-5. Âm thanh / rung nhẹ khi đến lượt mình.
-6. Chơi qua Internet: deploy (Render/Railway/Fly.io/VPS — cần WebSocket, 1 instance vì phòng lưu trong RAM), hoặc tạm `cloudflared tunnel --url http://localhost:3000`.
-7. Bot thông minh hơn (đoán nhân vật, nhắm người dẫn đầu).
-8. Lưu phòng ra file/Redis để restart server không mất ván.
+Danh sách cập nhật ở `docs/HANDOFF.md` mục 2 (bục vinh danh theo avatar thú, tên lá bài dài bị tràn, soi phòng chờ của khách, thử thiết bị thật, câu hỏi luật Kho vũ khí, tính năng chờ duyệt). Ý tưởng cũ còn giá trị:
+
+- Camera tự bay tới thành phố người đang chơi; hiệu ứng ám sát / trộm trong cảnh 3D.
+- Nghĩa địa: hỏi người chơi có muốn trả 1 vàng không (hiện tự động).
+- Bot thông minh hơn (đoán nhân vật, nhắm người dẫn đầu) — người dùng chưa duyệt, hỏi trước.
 
 ## Sở thích của người dùng (rút ra từ các phiên)
 

@@ -2,7 +2,7 @@
 
 Web chơi board game Citadels online nhiều người (2–7), có bot. Server Node.js + Express + WebSocket (`ws`); client là **Unity 6 build WebGL** (thư mục `unity/`, bản build commit ở `public/`). Chạy được cả trên Cloudflare Workers + Durable Objects (gói Free).
 
-**Bắt đầu phiên mới: đọc `docs/PROGRESS.md`** (tiến độ, việc dang dở, việc tiếp theo). Cuối phiên: cập nhật lại file đó.
+**Bắt đầu phiên mới: đọc `docs/HANDOFF.md`** (trạng thái, việc tiếp, quy trình build / test / deploy đã kiểm chứng, bẫy đã gặp) rồi `docs/PROGRESS.md` (lịch sử chi tiết). Cuối phiên: cập nhật lại cả 2 file.
 
 ## Lệnh
 

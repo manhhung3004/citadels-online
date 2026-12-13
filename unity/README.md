@@ -35,16 +35,11 @@ Editor phải mở scene `Assets/Main.unity` (trống) — scene mặc định c
 
 ## Có gì / chưa có gì
 
-| Có | Chưa có |
-|---|---|
-| Trang chủ, phòng chờ, thêm bot, bắt đầu, kết quả | Chat, thoại, âm thanh, tuỳ chọn phòng (tốc độ bot, bộ nhân vật, Luật rừng), avatar |
-| Bàn 3D xoay được, nhà Kenney theo màu, cối xay quay, xu vàng, vương miện | Nhật ký đầy đủ, xem thành phố người khác, bảng luật chơi |
-| Chọn nhân vật, lấy vàng / rút bài, giữ lá, xây (lá bài có hình nhà), thu thuế, kết thúc lượt | Kỹ năng nhiều bước (Pháp sư, Lãnh chúa, Thẩm phán…) và công trình tím có thao tác — hết giờ thì server tự xử lý |
-| Kỹ năng 1 mục tiêu: Sát thủ, Kẻ trộm, Phù thuỷ, Hoàng đế; song ngữ VI/EN, đồng hồ lượt, tự nối lại | |
+Đã đủ tính năng của bản web cũ và hơn (xem `docs/PROGRESS.md`, việc còn lại ở `docs/HANDOFF.md`). Test e2e bản build: `scripts/e2e/`.
 
 ## File
 
 - `Assets/Scripts/Client.cs` — kết nối, trạng thái, toàn bộ màn hình. `Table.cs` — cảnh 3D + hình lá bài. `Ui.cs` — dựng uGUI bằng code. `Net.cs` + `Plugins/WebGL/CitadelsSocket.jslib` — WebSocket.
 - `Assets/Editor/CitadelsBuild.cs` — thiết lập project + build. `Assets/WebGLTemplates/Citadels` — trang HTML bọc canvas.
-- `AgentScripts/` — script soi giao diện (ngoài `Assets/`, không vào bản build).
-- Tài nguyên: Kenney Fantasy Town Kit (CC0, `Assets/Resources/Kenney`), font Be Vietnam Pro (SIL OFL, `Assets/Resources/Fonts`).
+- `AgentScripts/` — script soi giao diện (ngoài `Assets/`, không vào bản build): `Dev.cs` (tạo phòng, gửi sự kiện), `AutoPlay.cs`, `FakeCity.cs`, `FakeTurn.cs`, `Cam.cs`, `PreFlight.cs`.
+- Tài nguyên: Kenney Fantasy Town Kit (CC0, `Assets/Resources/Kenney`), đầu thú Kenney Animal Pack Redux (CC0, `Assets/Resources/Avatars`), font Be Vietnam Pro (SIL OFL, `Assets/Resources/Fonts`).
