@@ -8,3 +8,5 @@ node_modules/
 .dev.vars
 # Mockup của skill brainstorming
 .superpowers/
+# Hồ sơ Edge của voice-test bản cũ (giờ nằm ở thư mục tạm của máy)
+scripts/voice-test/profile-*/

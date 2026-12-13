@@ -3,6 +3,7 @@
 // Trang harness + jslib được "phục vụ" từ chính origin của server qua CDP Fetch (không sửa public/).
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -53,7 +54,7 @@ async function cdp(url) {
 }
 
 async function openBrowser(name, port) {
-  const dir = path.join(HERE, `profile-${name}`);
+  const dir = path.join(os.tmpdir(), `citadels-voice-${name}`); // hồ sơ Edge tạm — để ngoài repo (trước đây nằm cạnh script, bị commit nhầm)
   fs.rmSync(dir, { recursive: true, force: true });
   const p = spawn(EDGE, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--no-first-run',
     '--no-default-browser-check', '--disable-extensions', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',

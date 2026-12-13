@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Dọn dẹp
+- Gỡ hồ sơ trình duyệt của bộ test thoại bị commit nhầm (511 file), 3 mô hình Kenney không dùng (bản build nhẹ hơn), 3 script soi giao diện đã hết dùng.
+
 ### Thay đổi — hình đại diện đầu thú
 - Avatar người chơi không còn dùng icon nhân vật (dễ nhìn nhầm với nhân vật đang chơi): 24 đầu thú nhiều màu (Kenney Animal Pack Redux, CC0). Trang đầu: bấm avatar (nhãn "Đổi") để mở bảng chọn; phòng chờ: bấm avatar của mình để đổi, mọi người thấy ngay. Avatar cũ đã lưu được đổi ngẫu nhiên sang đầu thú.
 
