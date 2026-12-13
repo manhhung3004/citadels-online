@@ -6,28 +6,24 @@ Viết cho model / agent tiếp quản dự án. Đọc theo thứ tự: `CLAUDE
 
 - Nhánh làm việc: **`main-cloudflare`** (không dùng `main`). Mọi thay đổi đã push (commit code cuối: `dbecbd9`, sau đó chỉ có tài liệu), cây làm việc sạch. Riêng `.claude/skills/systematic-debugging/find-polluter.sh` bị sửa từ trước, không rõ của ai → **đừng commit**.
 - Bản đang chạy: https://citadels-online.manhhung20033004.workers.dev/. Push `main-cloudflare` thì Cloudflare tự build và deploy, mất khoảng 2–4 phút.
-- Test: `npm test` → 63 test + 1.400 ván bot mô phỏng, tất cả pass.
-- Client là Unity 6 WebGL (`unity/`). Bản build đã commit ở `public/`, Node server và Cloudflare Worker đều dùng chung bản này.
+- Test: `node --test test/*.test.js && node server/simulate.js` → 65 test + 1.400 ván bot mô phỏng, tất cả pass.
+- Client là Unity 6 WebGL (`unity/`). **Lưu ý:** các sửa đổi mới ở `unity/Assets/Scripts/{Ui,Table,RoomList,Client}.cs` chưa được build lại ra `public/` (cần mở Unity Editor trên Windows để recompile + `CitadelsBuild.BuildFast()`).
 - Đã làm xong (chi tiết ở PROGRESS):
   - 6 công trình tím 2016; ngày–đêm, nhạc, âm thanh; thoại WebRTC; biểu cảm nhanh;
   - link mời + QR; danh sách bàn; giữ bàn khi F5; khoá bàn / mật khẩu / bàn riêng tư;
-  - bố cục điện thoại; màn kết thúc ván.
-- 4 việc làm trong phiên cuối:
-  - Trang đầu: sửa lỗi tràn màn trên điện thoại xoay ngang và iPad. Gốc lỗi là `W` / `H` đọc rect của canvas. Mục 41.
-  - Phòng chờ chia 2 cột, theo phương án A người dùng chọn từ mockup. Mục 42.
-  - Avatar đổi sang đầu thú, thay cho icon nhân vật vì dễ nhìn nhầm. Mục 43.
-  - Dọn file thừa. Mục 44.
+  - bố cục điện thoại; màn kết thúc ván (bục avatar đầu thú);
+  - thanh thứ tự nhân vật (`CastBar`), lý do không xây được + bài Gián điệp, nhật ký phân màu & lọc;
+  - tuỳ chọn thời gian mỗi lượt (`turnTime`), độ khó bot (`botDifficulty`: `normal`/`hard`), chế độ khán giả (`spectate`).
 
 ## 2. Việc nên làm tiếp
 
 | # | Việc | Ghi chú |
 |---|---|---|
-| 1 | Bục vinh danh (màn kết thúc) vẫn dựng tượng đội mũ nhân vật | `Client.cs` gọi `table.Podium(...)` với `(avatar, index % 8 + 1)` → `Table.Figure` chọn mũ theo số. Nên đổi sang hình đầu thú, ví dụ tấm bảng / billboard có `Face(key)` trên tượng trơn |
-| 2 | Tên lá bài dài (Trạm giao thương, Phòng thí nghiệm, Đài thiên văn…) xuống 2–3 dòng, đè lên hình | Phần tiêu đề trong `Ui.Card`. Cần thu cỡ chữ (bestFit) hoặc nới dải tên |
-| 3 | Chưa soi màn phòng chờ của người **không phải** chủ phòng | Code đã có: nút gạt chỉ để xem, dòng "Chờ chủ phòng bắt đầu…" |
-| 4 | Chưa thử trên thiết bị thật, nhất là Safari iOS | Mới thử bằng Edge giả lập (CDP) |
-| 5 | Câu hỏi luật đang treo: Kho vũ khí có được phá công trình trong thành phố đã hoàn thành không | Dòng `armoryOk` trong `server/game.js`. **Hỏi người dùng**, đừng tự quyết |
-| 6 | Tính năng đã gợi ý nhưng người dùng **chưa duyệt**: bot khôn hơn + mức độ khó, chế độ khán giả, bảng xếp hạng, gợi ý cho người mới | Chỉ làm khi người dùng chọn |
+| 1 | Biên dịch & build lại Unity WebGL ra `public/` rồi test Play Mode + e2e | Do môi trường Linux vừa sửa code chưa có Unity Editor; cần chép `Scripts/*.cs` sang `D:\Unity\citadels-build\unity\Assets\Scripts`, chạy `script recompile` + soi `CastBar` / `Podium` / `Lobby` / `Hand` |
+| 2 | Chưa soi màn phòng chờ của người **không phải** chủ phòng & khán giả | Code đã có: nút gạt chỉ để xem, dòng "Chờ chủ phòng bắt đầu…" / "Đang xem phòng chờ…" |
+| 3 | Chưa thử trên thiết bị thật, nhất là Safari iOS | Mới thử bằng Edge giả lập (CDP) |
+| 4 | Câu hỏi luật đang treo: Kho vũ khí có được phá công trình trong thành phố đã hoàn thành không | Dòng `armoryOk` trong `server/game.js`. **Hỏi người dùng**, đừng tự quyết |
+| 5 | Tính năng nâng cao: chọn mục tiêu trực tiếp trên bàn 3D, bảng xếp hạng, gợi ý cho người mới | Chỉ làm khi người dùng chọn |
 
 ## 3. Quy trình làm việc đã kiểm chứng (máy Windows + WSL)
 

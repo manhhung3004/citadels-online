@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Tính năng & giao diện — thanh nhân vật, bục avatar, bot khó, giờ lượt, khán giả
+- Sửa lỗi tràn tên lá bài dài trên dải màu (`Ui.Card` đặt `Truncate`, `minSize = 8`, chừa đồng xu 24px).
+- Bục vinh danh cuối ván (`Table.Podium`) dùng bảng chân dung đầu thú quay theo camera (`Ui.Avatar`) thay cho tượng đội mũ nhân vật cũ.
+- Thêm thanh thứ tự gọi nhân vật (`CastBar`: icon / `?`, nhân vật đang gọi, bị loại ngửa, bị ám sát / trộm / yểm bùa, lệnh bắt / thư đe doạ, quỹ thuế, lượt chọn ở pha draft; bấm để xem mô tả).
+- Bài trên tay (`Hand`) hiển thị giá thực tế khi được giảm giá, nhãn mượn vàng Hồng y, nhãn lý do không xây được (`costs.why` / `whyEn`, chạm vào để xem thông báo); Gián điệp xem lại bài đã do thám qua cửa sổ `Popup`.
+- Nhật ký (`Sheet`) lưu gộp theo `gameId` (không mất các vòng đầu khi vượt 80 dòng), tô màu theo `tone` và thêm nút lọc `Tất cả` / `Quan trọng`.
+- Thêm tuỳ chọn **Thời gian mỗi lượt** (`45s` / `90s` / `3m` / `Không`), **Độ khó bot** (`Thường` / `Khó` nhắm người dẫn đầu trong `server/bot.js`), và **Chế độ Khán giả** (nút `Xem` ở danh sách bàn đang chơi, `me = -1` không lộ bí mật, chat được, tự xếp vào ghế trống khi về phòng chờ).
+
 ### Dọn dẹp
 - Gỡ hồ sơ trình duyệt của bộ test thoại bị commit nhầm (511 file), 3 mô hình Kenney không dùng (bản build nhẹ hơn), 3 script soi giao diện đã hết dùng.
 

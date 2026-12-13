@@ -5,43 +5,81 @@ const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const shuffled = (arr) => arr.slice().sort(() => Math.random() - 0.5);
 const COLORS = ['yellow', 'blue', 'green', 'red', 'purple'];
 
-function pickCharacter(g, p, options) {
+const colorCount = (g, p) => COLORS.filter((c) => p.city.some((d) => d.color === c)).length;
+const leaderOrder = (g, pi) => g.players
+  .map((o, i) => ({ i, o, s: g.citySize(o) * 5 + o.gold + o.hand.length * 0.5 + (g.citySize(o) >= g.target - 1 ? 15 : 0) }))
+  .filter((x) => x.i !== pi)
+  .sort((a, b) => b.s - a.s);
+
+function pickCharacter(g, p, options, hard = false) {
   const count = (color) => p.city.filter((c) => c.color === color).length;
+  const maxEnemyCity = Math.max(0, ...g.players.filter((o) => o !== p).map((o) => g.citySize(o)));
+  const maxEnemyGold = Math.max(0, ...g.players.filter((o) => o !== p).map((o) => o.gold));
+  const myCity = g.citySize(p);
   const score = (r) => {
     const key = g.cast[r];
     const info = CHARACTERS[key];
-    let s = Math.random() * 3;
-    if (info.color) s += count(info.color) * 1.5 + (r === 4 || r === 6 || r === 8 ? 1 : 0);
-    if (r === 7) s += p.gold >= 4 && p.hand.length >= 2 ? 3 : 0;
-    if (key === 'navigator') s -= 2;
-    if (r === 3) s += p.hand.length === 0 ? 4 : 0;
+    let s = Math.random() * (hard ? 1.2 : 3);
+    if (info.color) s += count(info.color) * (hard ? 2 : 1.5) + (r === 4 || r === 6 || r === 8 ? 1 : 0);
+    if (r === 7) s += p.gold >= 4 && p.hand.length >= 2 ? (hard ? 4 : 3) : 0;
+    if (key === 'navigator') s -= hard && p.gold >= 4 && p.hand.length > 0 ? 4 : 2;
+    if (r === 3) s += p.hand.length === 0 ? 4.5 : 0;
     if (r === 1 || r === 2) s += 1.5;
-    if (key === 'alchemist') s += p.gold >= 3 ? 2 : 0;
+    if (key === 'alchemist') s += p.gold >= 3 ? 2.5 : 0;
+    if (hard) {
+      if (maxEnemyCity >= g.target - 2 && ['assassin', 'witch', 'warlord', 'marshal', 'diplomat'].includes(key)) s += 3.5;
+      if (maxEnemyGold >= 5 && (key === 'thief' || key === 'abbot')) s += 3;
+      if (myCity >= g.target - 2 && (key === 'bishop' || r === 4)) s += 4;
+      if (p.hand.length <= 1 && (key === 'architect' || key === 'scholar' || key === 'seer')) s += 2.5;
+    }
     return s;
   };
   return options.slice().sort((a, b) => score(b) - score(a))[0];
 }
 
 // Kỹ năng chủ động cho nhân vật đang chơi (hoặc null)
-function abilityAction(g, pi, t) {
+function abilityAction(g, pi, t, hard = false) {
   const p = g.players[pi];
   const mine = new Set(p.chars);
   const faceUp = g.draft ? g.draft.faceUp : [];
   const others = g.players.map((_, i) => i).filter((i) => i !== pi);
   const enemyRanks = (key) => g.rankTargets(key).filter((r) => !mine.has(r) && !faceUp.includes(r));
+  const leaders = leaderOrder(g, pi);
+  const top = leaders[0];
+  // Ưu tiên nhắm nhân vật hợp với tình trạng người dẫn đầu (Sát thủ / Phù thủy / Kẻ trộm)
+  const smartRank = (opts, forThief = false) => {
+    if (!hard || !opts.length || !top) return rand(opts);
+    const ranked = opts.slice().sort((a, b) => {
+      const scoreRank = (r) => {
+        const k = g.cast[r];
+        let v = Math.random() * 0.5;
+        if (forThief) {
+          if (k === 'merchant' || k === 'trader' || k === 'architect') v += 3;
+          if (r === 4 || r === 8) v += 1.5;
+        } else {
+          if (g.citySize(top.o) >= g.target - 2 && (r === 4 || r === 5 || r === 7 || r === 8)) v += 3;
+          if (top.o.hand.length >= 4 && r === 7) v += 2.5;
+          if (top.o.gold >= 5 && (r === 6 || r === 7)) v += 2;
+        }
+        return v;
+      };
+      return scoreRank(b) - scoreRank(a);
+    });
+    return ranked[0];
+  };
   switch (t.key) {
     case 'assassin': {
       const opts = enemyRanks('assassin');
-      return opts.length ? { type: 'ability', target: rand(opts) } : null;
+      return opts.length ? { type: 'ability', target: smartRank(opts) } : null;
     }
     case 'witch': {
       if (!t.actionTaken) return null;
       const opts = enemyRanks('witch');
-      return opts.length ? { type: 'ability', target: rand(opts) } : null;
+      return opts.length ? { type: 'ability', target: smartRank(opts) } : null;
     }
     case 'thief': {
       const opts = enemyRanks('thief');
-      return opts.length ? { type: 'ability', target: rand(opts) } : null;
+      return opts.length ? { type: 'ability', target: smartRank(opts, true) } : null;
     }
     case 'magistrate': {
       let opts = enemyRanks('magistrate');
@@ -87,23 +125,25 @@ function abilityAction(g, pi, t) {
       let best = null;
       g.players.forEach((o, ti) => {
         if (ti === pi) return;
+        const threat = hard && g.citySize(o) >= g.target - 1 ? 8 : 0;
         for (const c of o.city) {
           const cost = g.destroyCost(pi, ti, c);
-          if (cost === null || cost > p.gold - 2) continue;
-          const val = o.city.length * 2 + c.cost - cost * 2;
+          if (cost === null || cost > p.gold - (hard ? 1 : 2)) continue;
+          const val = o.city.length * 2 + c.cost - cost * 2 + threat;
           if (!best || val > best.val) best = { val, target: ti, cardId: c.id };
         }
       });
-      return best && Math.random() < 0.7 ? { type: 'ability', target: best.target, cardId: best.cardId } : null;
+      return best && (hard || Math.random() < 0.7) ? { type: 'ability', target: best.target, cardId: best.cardId } : null;
     }
     case 'marshal': {
       if (!t.actionTaken) return null;
       let best = null;
       g.players.forEach((o, ti) => o.city.forEach((c) => {
         const cost = g.seizeCost(pi, ti, c);
-        if (cost !== null && cost <= p.gold - 1 && (!best || c.cost > best.v)) best = { v: c.cost, target: ti, cardId: c.id };
+        const val = c.cost + (hard && g.citySize(o) >= g.target - 1 ? 3 : 0);
+        if (cost !== null && cost <= p.gold - 1 && (!best || val > best.v)) best = { v: val, target: ti, cardId: c.id };
       }));
-      return best && Math.random() < 0.8 ? { type: 'ability', target: best.target, cardId: best.cardId } : null;
+      return best && (hard || Math.random() < 0.8) ? { type: 'ability', target: best.target, cardId: best.cardId } : null;
     }
     case 'diplomat': {
       if (!t.actionTaken) return null;
@@ -111,10 +151,10 @@ function abilityAction(g, pi, t) {
       g.players.forEach((o, ti) => o.city.forEach((c) => p.city.forEach((m) => {
         const cost = g.swapCost(pi, ti, c, m);
         if (cost === null || cost > p.gold) return;
-        const gain = g.value(c) - g.value(m);
-        if (gain >= 2 && (!best || gain > best.gain)) best = { gain, target: ti, cardId: c.id, myCardId: m.id };
+        const gain = g.value(c) - g.value(m) + (hard && g.citySize(o) >= g.target - 1 ? 1.5 : 0);
+        if (gain >= (hard ? 1 : 2) && (!best || gain > best.gain)) best = { gain, target: ti, cardId: c.id, myCardId: m.id };
       })));
-      return best && Math.random() < 0.7 ? { type: 'ability', target: best.target, cardId: best.cardId, myCardId: best.myCardId } : null;
+      return best && (hard || Math.random() < 0.7) ? { type: 'ability', target: best.target, cardId: best.cardId, myCardId: best.myCardId } : null;
     }
     case 'artist': {
       if (!t.actionTaken || p.gold < 3) return null;
@@ -126,13 +166,14 @@ function abilityAction(g, pi, t) {
   }
 }
 
-function botAction(g, pi) {
+function botAction(g, pi, level = 'normal') {
+  const hard = level === 'hard';
   const p = g.players[pi];
   if (g.phase === 'draft') {
     if (g.draft.steps[g.draft.idx].p !== pi) return null;
     const opts = g.draftOptions();
     if (g.draft.awaitingDiscard) return { type: 'pick', rank: rand(opts) };
-    return { type: 'pick', rank: pickCharacter(g, p, opts) };
+    return { type: 'pick', rank: pickCharacter(g, p, opts, hard) };
   }
   // Nhà hát: thỉnh thoảng đổi 1 nhân vật với người ngẫu nhiên
   if (g.phase === 'turns' && g.theater) {
@@ -144,7 +185,8 @@ function botAction(g, pi) {
   const t = g.turn;
 
   if (t.drawn) {
-    const best = t.drawn.filter((c) => !g.has(p, c.key)).sort((a, b) => b.cost - a.cost)[0] || t.drawn[0];
+    const scoreKeep = (c) => (!g.has(p, c.key) ? 20 : 0) + (hard && !p.city.some((d) => d.color === c.color) ? 3 : 0) + (c.cost <= p.gold + 2 ? 2 : 0) + c.cost;
+    const best = hard ? t.drawn.slice().sort((a, b) => scoreKeep(b) - scoreKeep(a))[0] : (t.drawn.filter((c) => !g.has(p, c.key)).sort((a, b) => b.cost - a.cost)[0] || t.drawn[0]);
     return { type: 'keepCard', cardId: best.id };
   }
   // Thầy phép: lấy lá đắt nhất; xây ngay nếu được
@@ -162,17 +204,17 @@ function botAction(g, pi) {
   if (!t.actionTaken) {
     // Kỹ năng nên dùng trước khi nhận tài nguyên (không áp dụng khi bị yểm bùa / đe dọa)
     if (!t.bewitched && !t.threat && !t.abilityUsed && ['assassin', 'thief', 'magistrate', 'blackmailer', 'magician', 'spy'].includes(t.key)) {
-      const a = abilityAction(g, pi, t);
+      const a = abilityAction(g, pi, t, hard);
       if (a) return a;
     }
-    const affordableSoon = p.hand.filter((c) => !c.noBuild && (!g.has(p, c.key) || g.has(p, 'quarry')));
+    const affordableSoon = p.hand.filter((c) => !c.noBuild && (!g.has(p, c.key) || g.has(p, 'quarry')) && (!hard || g.buildCost(p, c) <= p.gold + 2));
     return affordableSoon.length === 0 ? { type: 'drawCards' } : { type: 'takeGold' };
   }
   // Thư đe dọa: trả nếu số vàng mất ít, ngược lại đánh cược
   if (t.threat) return { type: 'threat', pay: Math.floor(p.gold / 2) <= 2 || Math.random() < 0.5 };
 
   if (!t.abilityUsed) {
-    const a = abilityAction(g, pi, t);
+    const a = abilityAction(g, pi, t, hard);
     if (a) return a;
   }
   if (!t.incomeTaken) return { type: 'income' };
@@ -184,7 +226,8 @@ function botAction(g, pi) {
   }
 
   // Dùng đúng quy tắc xây của engine (giới hạn lượt, Hồng y, Lái buôn, Mỏ đá...)
-  const c = p.hand.filter((x) => !g.buildInfo(pi, x).why).sort((a, b) => b.cost - a.cost)[0];
+  const buildScore = (x) => x.cost + (hard && colorCount(g, p) < 5 && !p.city.some((d) => d.color === x.color) ? 2 : 0) + (hard && g.citySize(p) >= g.target - 1 ? 10 : 0);
+  const c = p.hand.filter((x) => !g.buildInfo(pi, x).why).sort((a, b) => (hard ? buildScore(b) - buildScore(a) : b.cost - a.cost))[0];
   if (c) return { type: 'build', cardId: c.id };
   const alt = altBuild(g, pi, p);
   if (alt) return alt;
@@ -198,9 +241,12 @@ function botAction(g, pi) {
   if (g.has(p, 'armory')) {
     let best = null;
     g.players.forEach((o, ti) => {
-      if (ti !== pi) for (const x of o.city) if (g.armoryOk(ti, x) && g.value(x) >= 4 && (!best || g.value(x) > best.v)) best = { v: g.value(x), target: ti, cardId: x.id };
+      if (ti !== pi) for (const x of o.city) {
+        const sc = g.value(x) + (hard && g.citySize(o) >= g.target - 1 ? 5 : 0);
+        if (g.armoryOk(ti, x) && g.value(x) >= (hard ? 3 : 4) && (!best || sc > best.v)) best = { v: sc, target: ti, cardId: x.id };
+      }
     });
-    if (best && Math.random() < 0.5) return { type: 'armory', target: best.target, cardId: best.cardId };
+    if (best && (hard || Math.random() < 0.5)) return { type: 'armory', target: best.target, cardId: best.cardId };
   }
   return { type: 'endTurn' };
 }

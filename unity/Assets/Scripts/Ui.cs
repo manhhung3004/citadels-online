@@ -236,9 +236,10 @@ public static class Ui
         band.sizeDelta = new Vector2(-10, 46);
         band.anchoredPosition = new Vector2(0, -5);
         var title = Label(band, name, 15, Color.white, true);
-        title.rectTransform.Fill(22, 2, 6, 2);
+        title.rectTransform.Fill(24, 2, 6, 2);
+        title.verticalOverflow = VerticalWrapMode.Truncate;
         title.resizeTextForBestFit = true; // tên dài (vd. "Trạm giao thương") tự thu chữ cho vừa dải màu
-        title.resizeTextMinSize = 10;
+        title.resizeTextMinSize = 8;
         title.resizeTextMaxSize = 15;
         if (art)
         {

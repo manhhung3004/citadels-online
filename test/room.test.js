@@ -219,3 +219,80 @@ test('avatar: chỉ nhận đầu thú trong danh sách, icon nhân vật kiểu
   r.handle('a', 'setAvatar', { avatar: '<b>x' });
   assert.deepEqual(r.members.map((m) => m.avatar), ['', 'owl']);
 });
+
+test('thời gian lượt (turnTime) & độ khó bot (botDifficulty): chủ phòng đổi được, 0 = tắt đồng hồ', () => {
+  const { r, last } = makeRoom();
+  r.handle('a', 'create', { name: 'An' });
+  r.handle('b', 'join', { name: 'Bình' });
+  r.handle('b', 'setOption', { turnTime: 45000, botDifficulty: 'hard' }); // không phải chủ phòng → bỏ qua
+  assert.equal(r.options.turnTime, 90000);
+  assert.equal(r.options.botDifficulty, 'normal');
+
+  r.handle('a', 'setOption', { turnTime: 12345, botDifficulty: 'god' }); // giá trị lạ → bỏ qua
+  assert.equal(r.options.turnTime, 90000);
+  assert.equal(r.options.botDifficulty, 'normal');
+
+  r.handle('a', 'setOption', { turnTime: 45000, botDifficulty: 'hard' });
+  assert.equal(r.options.turnTime, 45000);
+  assert.equal(r.options.botDifficulty, 'hard');
+  r.handle('a', 'start');
+  assert.ok(r.deadlineAt && r.deadlineAt <= Date.now() + 45500);
+  assert.equal(last('a', 'state').data.room.turnTime, 45000);
+
+  // Tắt đồng hồ giữa ván → xóa deadlineAt; bot khó chơi hết ván không lỗi
+  r.handle('a', 'setOption', { turnTime: 0 });
+  assert.equal(r.deadlineAt, null);
+  assert.equal(last('a', 'state').data.room.options.turnTime, 0);
+  r.handle('a', 'addBot'); // bỏ qua khi đang chơi
+  playOut(r);
+  assert.equal(r.game.phase, 'ended');
+});
+
+test('khán giả (spectate): xem được bàn đang chơi không lộ bài bí mật, chat được, không hành động được, về phòng chờ tự vào ghế nếu còn chỗ', () => {
+  const { r, last } = makeRoom();
+  r.handle('a', 'create', { name: 'An' });
+  r.handle('a', 'addBot');
+  r.handle('a', 'start');
+
+  // Vào thường vẫn bị từ chối như cũ
+  r.handle('s', 'join', { name: 'Khách' });
+  assert.match(last('s', 'errorMsg').data.en, /already started/);
+  assert.equal(last('s', 'state').data.room, null);
+
+  // Bật khoá bàn hoặc sai mật khẩu vẫn chặn khán giả
+  r.handle('a', 'setOption', { locked: true });
+  r.handle('s', 'join', { name: 'Khách', spectate: true });
+  assert.equal(last('s', 'errorMsg').data.en, 'This table is locked');
+  r.handle('a', 'setOption', { locked: false, password: '123' });
+  r.handle('s', 'join', { name: 'Khách', spectate: true, password: '999' });
+  assert.equal(last('s', 'errorMsg').data.en, 'Wrong password');
+
+  // Vào xem hợp lệ: me = -1, không thấy bài trên tay người chơi, vẫn thấy viewFor(null) sạch
+  r.handle('s', 'join', { name: 'Khách', spectate: true, password: '123' });
+  const st = last('s', 'state').data;
+  assert.equal(st.room.spectatorCount, 1);
+  assert.equal(st.game.me, -1);
+  assert.deepEqual(st.game.hand, []);
+  assert.equal(st.game.players.some((p) => p.hand), false);
+
+  // Khán giả không hành động được nhưng chat và F5 (hello) được
+  const before = JSON.stringify(r.game.toJSON());
+  r.handle('s', 'action', { type: 'pick', rank: 1 });
+  assert.equal(JSON.stringify(r.game.toJSON()), before);
+  r.handle('s', 'chat', 'Hay quá');
+  assert.equal(r.chat.at(-1).text, 'Hay quá');
+  r.disconnect('s');
+  assert.equal(last('a', 'state').data.room.spectatorCount, 0);
+  r.handle('s', 'hello');
+  assert.equal(last('s', 'state').data.room.spectatorCount, 1);
+
+  // Khôi phục từ JSON vẫn giữ khán giả
+  const restored = Room.fromJSON(JSON.parse(JSON.stringify(r)), r.cfg);
+  assert.equal(restored.spectators.length, 1);
+
+  // Chơi xong về phòng chờ → khán giả đang kết nối được xếp vào ghế trống
+  playOut(restored);
+  restored.handle('a', 'backToLobby');
+  assert.equal(restored.members.some((m) => m.id === 's'), true);
+  assert.equal(restored.spectators.length, 0);
+});

@@ -50,9 +50,9 @@ public class Table : MonoBehaviour
     Transform podium; // bục vinh danh lúc kết thúc ván (giữa bàn)
     string podiumSig;
 
-    // Kết thúc ván: bục 1-2-3 (vàng / bạc / đồng) giữa bàn, tượng theo avatar của 3 người đứng đầu, pháo giấy.
+    // Kết thúc ván: bục 1-2-3 (vàng / bạc / đồng) giữa bàn, bảng avatar đầu thú của 3 người đứng đầu, pháo giấy.
     // top = null → dọn bục. Ngân khố / chồng bài cất đi cho thoáng
-    public void Podium(List<(string key, int rank)> top)
+    public void Podium(List<(string key, Texture face)> top)
     {
         string sig = top == null ? null : string.Join(",", top.Select(t => t.key));
         if (sig == podiumSig) return;
@@ -69,10 +69,33 @@ public class Table : MonoBehaviour
         {
             var s = steps[i];
             var step = Part(podium, PrimitiveType.Cube, s.col, new Vector3(s.x, s.h / 2, 0), new Vector3(0.85f, s.h, 0.85f)).transform;
-            var f = Figure(podium, top[i].key, top[i].rank, i == 0 ? 1.1f : 0.9f);
-            f.localPosition = new Vector3(s.x, s.h, 0);
+            var plaque = new GameObject("plaque").transform;
+            plaque.SetParent(podium, false);
+            plaque.localPosition = new Vector3(s.x, s.h, 0);
+            float sc = i == 0 ? 1.08f : 0.88f;
+            plaque.localScale = Vector3.one * sc;
+            Round(Part(plaque, PrimitiveType.Cylinder, Ui.Hex("#2a2420"), new Vector3(0, 0.04f, 0), new Vector3(0.56f, 0.04f, 0.56f)));
+            Part(plaque, PrimitiveType.Cube, s.col, new Vector3(0, 0.14f, 0), new Vector3(0.14f, 0.16f, 0.14f));
+            Part(plaque, PrimitiveType.Cylinder, s.col, new Vector3(0, 0.62f, 0.03f), new Vector3(0.76f, 0.03f, 0.76f), Quaternion.Euler(90, 0, 0));
+            var cgo = new GameObject("face", typeof(Canvas));
+            cgo.transform.SetParent(plaque, false);
+            cgo.transform.localPosition = new Vector3(0, 0.62f, -0.04f);
+            cgo.transform.localScale = Vector3.one * 0.0078f;
+            var cv = cgo.GetComponent<Canvas>();
+            cv.renderMode = RenderMode.WorldSpace;
+            cv.worldCamera = Cam;
+            ((RectTransform)cgo.transform).sizeDelta = new Vector2(100, 100);
+            Ui.Avatar(cgo.transform, 86, top[i].face);
+            if (i == 0)
+            {
+                var cr = new GameObject("crown").transform;
+                cr.SetParent(plaque, false);
+                cr.localPosition = new Vector3(0, 1.02f, 0);
+                cr.localScale = Vector3.one * 0.7f;
+                Crown(cr);
+            }
             Anim.Rise(step, i * 0.25f, 0.5f);
-            Anim.Rise(f, 0.3f + i * 0.25f, 0.6f);
+            Anim.Rise(plaque, 0.3f + i * 0.25f, 0.6f);
         }
         StartCoroutine(Confetti(podium.position + Vector3.up * 1.2f));
     }
@@ -537,6 +560,7 @@ public class Table : MonoBehaviour
         spinners.RemoveAll(t => !t);
         foreach (var t in spinners) t.Rotate(Time.deltaTime * 40, 0, 0, Space.Self);
         if (center) center.Rotate(0, Time.deltaTime * 18, 0); // tượng giữa bàn xoay chậm
+        if (podium) foreach (Transform c in podium) if (c.name == "plaque") c.rotation = Quaternion.Euler(0, yaw, 0); // bảng avatar luôn quay về góc nhìn
         // Đỡ nóng máy: đang chạm / kéo / vừa đổi trạng thái / đang có hiệu ứng thì vẽ đủ khung hình;
         // đứng yên thì vẽ 1/3 (phòng chờ bàn tự xoay: 1/2)
         if (Input.GetMouseButton(0) || Input.mouseScrollDelta.y != 0) busyUntil = Time.unscaledTime + 1f;

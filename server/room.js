@@ -7,6 +7,8 @@ const { CHARACTERS, BASE_CAST, castProblem, randomCast } = require('./cards');
 
 // Thời gian bot "suy nghĩ" (ms) theo tốc độ phòng; cfg.botDelay ghi đè (dùng khi test)
 const BOT_SPEEDS = { slow: 2600, normal: 1700, fast: 900 };
+const BOT_DIFFS = new Set(['normal', 'hard']);
+const TURN_TIMES = new Set([45000, 90000, 180000, 0]);
 const WAKE_SLACK = 50; // ms: wake() coi như tới giờ khi chỉ còn ≤ 50ms (xem wake())
 const BOT_NAMES = ['Bot Arthur', 'Bot Merlin', 'Bot Elena', 'Bot Robin', 'Bot Isabel', 'Bot Edmund', 'Bot Grace', 'Bot Percival'];
 // Không còn người thật nào kết nối trong 10 phút → bỏ phòng
@@ -60,7 +62,7 @@ function stepKey(g) {
 }
 
 // Các trường được lưu (phần còn lại là cấu hình của host)
-const SAVED = ['code', 'hostId', 'options', 'chat', 'members', 'game', 'botAt', 'deadlineAt', 'timerKey', 'idleSince'];
+const SAVED = ['code', 'hostId', 'options', 'chat', 'members', 'spectators', 'game', 'botAt', 'deadlineAt', 'timerKey', 'idleSince'];
 
 class Room {
   // cfg: { send(playerId, ev, data), turnTime (ms), botDelay (ms) }
@@ -69,9 +71,10 @@ class Room {
     this.code = code;
     this.hostId = null;
     // password: chỉ server giữ, không bao giờ gửi cho client (client nhận hasPassword)
-    this.options = { target: 7, botSpeed: 'normal', castMode: 'random', chars: BASE_CAST.slice(), private: false, locked: false, password: '' };
+    this.options = { target: 7, botSpeed: 'normal', botDifficulty: 'normal', turnTime: 90000, castMode: 'random', chars: BASE_CAST.slice(), private: false, locked: false, password: '' };
     this.chat = [];
     this.members = []; // { id, name, isBot, online, voice, avatar }
+    this.spectators = []; // { id, name, online, avatar }
     this.game = null;
     this.botAt = null; // lúc bot đang tới lượt sẽ hành động
     this.deadlineAt = null; // hết giờ bước hiện tại của người thật
@@ -83,12 +86,16 @@ class Room {
   toJSON() { return Object.fromEntries(SAVED.map((k) => [k, this[k]])); }
   static fromJSON(o, cfg) {
     const r = Object.assign(new Room(o.code, cfg), o);
+    if (!Array.isArray(r.spectators)) r.spectators = [];
     if (o.game) r.game = Game.fromJSON(o.game);
     return r;
   }
 
   alive() { return this.members.some((m) => !m.isBot); }
   me(pid) { return this.members.find((m) => m.id === pid); }
+  spectator(pid) { return this.spectators.find((s) => s.id === pid); }
+  viewer(pid) { const m = this.me(pid); return m && !m.isBot ? m : this.spectator(pid); }
+  turnLimit() { return this.cfg.turnTime !== 90000 ? this.cfg.turnTime : (this.options.turnTime ?? 90000); }
   send(pid, ev, data) { this.cfg.send(pid, ev, data); }
   // Thông báo lỗi song ngữ: client chọn theo ngôn ngữ đang dùng
   err(pid, vi, en) { this.send(pid, 'errorMsg', { vi, en: en || vi }); }
@@ -116,32 +123,38 @@ class Room {
 
   // Người chơi mất kết nối (host gọi khi WebSocket cuối cùng của họ đóng)
   disconnect(pid) {
-    const m = this.me(pid);
-    if (!m || !m.online) return;
-    m.online = false;
-    m.voice = null;
+    const v = this.viewer(pid);
+    if (!v || !v.online) return;
+    v.online = false;
+    v.voice = null;
     this.broadcast();
   }
 
   broadcast() {
     this.syncTimer();
-    this.idleSince = this.members.some((m) => !m.isBot && m.online) ? null : this.idleSince || Date.now();
+    const anyOnline = this.members.some((m) => !m.isBot && m.online) || this.spectators.some((s) => s.online);
+    this.idleSince = anyOnline ? null : this.idleSince || Date.now();
     this.dirty = true;
     const { password, ...opts } = this.options;
     const pub = {
       code: this.code,
       hostId: this.hostId,
-      options: { ...opts, locked: !!opts.locked, hasPassword: !!password },
+      options: { ...opts, botDifficulty: opts.botDifficulty || 'normal', turnTime: opts.turnTime ?? 90000, locked: !!opts.locked, hasPassword: !!password },
       maxPlayers: this.maxPlayers(),
+      spectatorCount: this.spectators.filter((s) => s.online).length,
       chat: this.chat.slice(-50),
       members: this.members.map((m) => ({ id: m.id, name: m.name, isBot: m.isBot, online: m.isBot || !!m.online, voice: m.voice || null, avatar: m.avatar || '' })),
       started: !!this.game,
-      turnTime: this.cfg.turnTime,
+      turnTime: this.turnLimit(),
       deadlineIn: this.deadlineAt ? Math.max(0, this.deadlineAt - Date.now()) : null,
     };
     for (const m of this.members) {
       if (m.isBot || !m.online) continue;
       this.send(m.id, 'state', { you: m.id, room: pub, game: this.game ? this.game.viewFor(m.id) : null });
+    }
+    for (const s of this.spectators) {
+      if (!s.online) continue;
+      this.send(s.id, 'state', { you: s.id, room: pub, game: this.game ? this.game.viewFor(s.id) : null });
     }
   }
 
@@ -177,7 +190,7 @@ class Room {
     const pi = g && g.phase !== 'ended' ? g.currentActor() : null;
     if (pi === null || !g.players[pi].isBot) return;
     try {
-      const a = botAction(g, pi);
+      const a = botAction(g, pi, this.options.botDifficulty || 'normal');
       if (a) g.act(pi, a);
     } catch (e) {
       console.error('Bot lỗi:', e);
@@ -187,13 +200,14 @@ class Room {
     this.scheduleBots();
   }
   syncTimer() {
+    const limit = this.turnLimit();
     const g = this.game;
     const pi = g && g.phase !== 'ended' ? g.currentActor() : null;
-    if (pi === null || g.players[pi].isBot) { this.stopTimer(); return; }
+    if (!limit || pi === null || g.players[pi].isBot) { this.stopTimer(); return; }
     const key = stepKey(g);
     if (this.timerKey === key) return;
     this.timerKey = key;
-    this.deadlineAt = Date.now() + this.cfg.turnTime;
+    this.deadlineAt = Date.now() + limit;
   }
   stopTimer() { this.timerKey = null; this.deadlineAt = null; }
   // Hết giờ: chọn nhân vật ngẫu nhiên / mất lượt
@@ -224,10 +238,10 @@ class Room {
 // Sự kiện từ client: (room, playerId, dữ liệu đã lọc)
 const HANDLERS = {
   hello(r, pid) {
-    const m = r.me(pid);
-    if (!m || m.isBot) return r.send(pid, 'state', NO_ROOM(pid));
-    m.online = true;
-    m.voice = null; // kết nối mới → client tự vào lại thoại nếu đang bật
+    const v = r.viewer(pid);
+    if (!v) return r.send(pid, 'state', NO_ROOM(pid));
+    v.online = true;
+    v.voice = null; // kết nối mới → client tự vào lại thoại nếu đang bật
     r.broadcast();
   },
 
@@ -241,15 +255,24 @@ const HANDLERS = {
     r.broadcast();
   },
 
-  join(r, pid, { name, avatar, password }) {
+  join(r, pid, { name, avatar, password, spectate }) {
     const fail = (vi, en) => { r.err(pid, vi, en); r.send(pid, 'state', NO_ROOM(pid)); };
     if (!r.alive()) return fail('Không tìm thấy phòng', 'Room not found');
     const m = r.me(pid);
+    const sp = r.spectator(pid);
     if (m && !m.isBot) m.online = true; // người đang trong phòng: luôn vào lại được, bỏ qua khoá / mật khẩu
+    else if (sp) sp.online = true;
     else {
       if (r.options.locked) return fail('Bàn đã khoá', 'This table is locked');
       if (r.options.password && password !== r.options.password) return fail('Sai mật khẩu', 'Wrong password');
-      if (r.game) return fail('Phòng đã bắt đầu chơi', 'This room has already started');
+      if (r.game) {
+        if (spectate === true) {
+          r.spectators.push({ id: pid, name: cleanName(name), online: true, avatar: cleanAvatar(avatar) });
+          r.broadcast();
+          return;
+        }
+        return fail('Phòng đã bắt đầu chơi', 'This room has already started');
+      }
       if (m) r.removeMember(pid); // đã rời ván trước (bot chơi thay) → vào lại như người mới
       if (r.members.length >= r.maxPlayers()) return fail(`Phòng đã đủ ${r.maxPlayers()} người`, `The room is full (${r.maxPlayers()} players)`);
       r.members.push({ id: pid, name: cleanName(name), isBot: false, online: true, avatar: cleanAvatar(avatar) });
@@ -281,10 +304,10 @@ const HANDLERS = {
     r.broadcast();
   },
 
-  setOption(r, pid, { target, botSpeed, chars, castMode, private: priv, locked, password }) {
+  setOption(r, pid, { target, botSpeed, botDifficulty, turnTime, chars, castMode, private: priv, locked, password }) {
     if (r.hostId !== pid) return;
     const o = r.options;
-    // Mục tiêu & bộ nhân vật chỉ đổi được ở phòng chờ; tốc độ bot đổi được cả khi đang chơi
+    // Mục tiêu & bộ nhân vật chỉ đổi được ở phòng chờ; tốc độ bot / độ khó / thời gian lượt đổi được cả khi đang chơi
     if (!r.game && [7, 8].includes(Number(target))) o.target = Number(target);
     if (!r.game && ['random', 'custom', 'jungle'].includes(castMode)) {
       if (castMode === 'custom' && r.members.length > 7 && !o.chars.some((k) => CHARACTERS[k].rank === 9)) {
@@ -302,6 +325,8 @@ const HANDLERS = {
       o.chars = keys.sort((a, b) => CHARACTERS[a].rank - CHARACTERS[b].rank);
     }
     if (Object.hasOwn(BOT_SPEEDS, botSpeed)) o.botSpeed = botSpeed;
+    if (BOT_DIFFS.has(botDifficulty)) o.botDifficulty = botDifficulty;
+    if (typeof turnTime === 'number' && TURN_TIMES.has(turnTime)) { o.turnTime = turnTime; r.timerKey = null; }
     if (typeof priv === 'boolean') o.private = priv; // riêng tư: không hiện trong danh sách phòng
     // Khoá bàn / mật khẩu ('' = không có): chỉ chặn người mới vào, đổi được cả khi đang chơi
     if (typeof locked === 'boolean') o.locked = locked;
@@ -346,10 +371,10 @@ const HANDLERS = {
   },
 
   chat(r, pid, text) {
-    const m = r.me(pid);
+    const v = r.viewer(pid);
     const t = String(typeof text === 'string' ? text : '').trim().slice(0, 200);
-    if (!m || m.isBot || !t) return;
-    r.chat.push({ name: m.name, text: t, at: Date.now() });
+    if (!v || !t) return;
+    r.chat.push({ name: v.name, text: t, at: Date.now() });
     if (r.chat.length > 100) r.chat.shift();
     r.broadcast();
   },
@@ -359,6 +384,7 @@ const HANDLERS = {
     const m = r.me(pid);
     if (!m || m.isBot || !EMOTES.has(key)) return;
     for (const x of r.members) if (!x.isBot && x.online) r.send(x.id, 'emote', { id: pid, key });
+    for (const s of r.spectators) if (s.online) r.send(s.id, 'emote', { id: pid, key });
   },
 
   // ---- Thoại: server chỉ chuyển tiếp tín hiệu WebRTC giữa người cùng phòng, âm thanh đi thẳng giữa các trình duyệt ----
@@ -399,6 +425,10 @@ const HANDLERS = {
     r.game = null;
     r.botAt = null;
     r.stopTimer();
+    while (r.spectators.length && r.members.length < r.maxPlayers()) {
+      const s = r.spectators.shift();
+      if (s.online) r.members.push({ id: s.id, name: s.name, isBot: false, online: true, avatar: s.avatar || '' });
+    }
     r.broadcast();
   },
 
@@ -408,6 +438,8 @@ const HANDLERS = {
       m.voice = null;
       if (r.game && r.game.phase !== 'ended') r.botify(pid);
       else r.removeMember(pid);
+    } else if (r.spectator(pid)) {
+      r.spectators = r.spectators.filter((s) => s.id !== pid);
     }
     r.send(pid, 'state', NO_ROOM(pid));
     r.broadcast();

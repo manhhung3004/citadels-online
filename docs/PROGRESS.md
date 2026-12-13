@@ -1,13 +1,13 @@
 # Tiến độ dự án — Citadels Online
 
 > File bàn giao giữa các phiên làm việc. **Đọc file này đầu tiên khi tiếp tục.**
-> Cập nhật lần cuối: 2026-12-13 (mục 41–44). **Bàn giao cho model khác: đọc `docs/HANDOFF.md`** (trạng thái, việc tiếp, quy trình build / test / deploy, bẫy đã gặp).
+> Cập nhật lần cuối: 2026-12-13 (mục 45). **Bàn giao cho model khác: đọc `docs/HANDOFF.md`** (trạng thái, việc tiếp, quy trình build / test / deploy, bẫy đã gặp).
 
 ## Trạng thái nhanh
 
-- Game **chơi được trọn vẹn**: 2–8 người, bot, chat, thoại, biểu cảm, bộ nhân vật cổ điển + 2016 (đủ 27 nhân vật, công trình tím 2016), Luật rừng, link mời / QR, danh sách bàn, khoá bàn / mật khẩu, giữ bàn khi F5.
-- Client: Unity 6 WebGL (`unity/`, bản build ở `public/`). Chạy thật trên Cloudflare: push nhánh **`main-cloudflare`** → tự deploy.
-- Test: `npm test` → 63 test + 1400 ván bot mô phỏng, **tất cả pass**. Test giao diện: `scripts/e2e/` (Edge headless).
+- Game **chơi được trọn vẹn**: 2–8 người, bot (Thường/Khó), khán giả, tuỳ chọn giờ mỗi lượt, chat, thoại, biểu cảm, bộ nhân vật cổ điển + 2016 (đủ 27 nhân vật, công trình tím 2016), Luật rừng, link mời / QR, danh sách bàn, khoá bàn / mật khẩu, giữ bàn khi F5.
+- Client: Unity 6 WebGL (`unity/`, bản build ở `public/` — **lưu ý:** code C# mục 45 mới sửa nguồn, **chưa build lại** `public/` do môi trường Linux không có Unity Editor). Chạy thật trên Cloudflare: push nhánh **`main-cloudflare`** → tự deploy.
+- Test: `node --test test/*.test.js && node server/simulate.js` → 65 test + 1400 ván bot mô phỏng (50% bot Khó), **tất cả pass**. Test giao diện: `scripts/e2e/` (Edge headless).
 - Git: làm thẳng trên `main-cloudflare`; người dùng đã cho phép push sau khi test đạt. Thay đổi sau `v3.0.0` nằm trong `[Unreleased]` của `CHANGELOG.md`.
 
 ## Cách chạy
@@ -82,6 +82,7 @@ Sửa code server phải khởi động lại server; sửa client thì chỉ c�
 42. **Phòng chờ 2 cột** (2026-12-13) — người dùng chê màn chờ khó nhìn; mockup HTML 3 phương án (`scratchpad/lobby-mockup.html`), chọn A. `Client.Lobby()` viết lại: trái mã bàn to + Mời bạn · QR, ghế (nhãn Chủ phòng / Bot / Bạn, × mời ra) + ô "+ Thêm bot · còn k ghế"; phải nhóm Luật chơi (nút gạt liền khối `OptRow`, `Ui.Tile`) / Ai được vào (công tắc Riêng tư, Khoá bàn + mật khẩu), Bắt đầu góc dưới phải; mỗi cột có vùng cuộn (`Flex` + `Ui.Scroll`), giữ chỗ cuộn khi vẽ lại (`lobbyScroll`). Màn dọc: xếp chồng, ghế lưới 2 cột, "Ai được vào" thu gọn 1 dòng (`accessOpen`). Server gửi thêm `room.maxPlayers`. Toạ độ e2e: + Thêm bot (380, 344/386/428), Bắt đầu (930, 555). Lưu ý: nút chữ × hẹp quá thì chữ rớt xuống dòng 2 (trông như lệch xuống).
 43. **Avatar đầu thú** (2026-12-13) — người dùng: avatar dùng icon nhân vật dễ nhìn nhầm. Đổi sang 24 đầu thú Kenney Animal Pack Redux (CC0; kenney.nl chặn tải thẳng → lấy zip ở OpenGameArt `kenney_animalPackRedux.zip`), chuẩn hoá bằng PowerShell System.Drawing về 128px (mặt tròn 128/176, tâm mặt ở 43% từ đáy) → `Resources/Avatars` (+ `License.txt`; `Editor/IconImport.cs` nén như icon). `Ui.Avatar` (đầu thú trên vòng vàng, tai nhô ra), `Client.Face(key)`, `AVATARS` mới (server `room.js` nhận đúng danh sách này, key cũ → rỗng → client chọn theo tên). Trang đầu: bỏ hàng 8 icon, avatar lớn có nhãn "Đổi" mở bảng chọn `AvatarPicker()` (8 cột màn ngang / 6 / 5); phòng chờ: bấm avatar của mình để đổi (gửi `setAvatar`).
 44. **Dọn file thừa** (2026-12-13) — gỡ 511 file hồ sơ Edge của voice-test bị commit nhầm (`scripts/voice-test/profile-A|B`, có cả Cookies; giờ `voice-test.mjs` để hồ sơ ở `os.tmpdir()`, `.gitignore` chặn đường cũ); bỏ 3 mảnh Kenney không dùng mà vẫn vào bản build (`hedge`, `rock-small`, `wall-rounded`); bỏ script soi 1 lần đã hết dùng (`AgentScripts/DayNightPreview.cs`, `MusicCheck.cs`, `Lineup.cs`). Thêm mảnh / script mới vào `Resources` hay `AgentScripts`: xoá khi thôi dùng (mọi thứ trong `Resources` đều vào bản build).
+85. **Sửa lỗi UI + thanh nhân vật + nhật ký + giờ lượt / bot khó / khán giả** (2026-12-13) — sửa `Ui.Card` tràn tên (`Truncate`, `minSize = 8`), `Table.Podium` dùng bảng avatar đầu thú WorldSpace quay theo camera; thêm `CastBar()` (1..`maxRank`, trạng thái bị loại / ám sát / trộm / bùa / lệnh bắt / thư đe doạ / quỹ thuế / tiến độ draft), hiển thị giá giảm + `why`/`whyEn` + nhãn mượn vàng trên `Hand()`, cửa sổ xem lại bài Gián điệp (`turn.spied`), lưu gộp & tô màu + lọc `Quan trọng` trong Nhật ký. Server + client thêm tuỳ chọn `turnTime` (45s/90s/3m/0), `botDifficulty` (`normal`/`hard`), và chế độ khán giả (`spectate: true`, nút `Xem` ở `RoomList`). 65 test + 1400 ván pass. **Chưa build WebGL** vì môi trường hiện tại không có Unity Editor.
 
 ## Điểm cần nhớ khi sửa code
 

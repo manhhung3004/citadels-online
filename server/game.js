@@ -1380,7 +1380,7 @@ class Game {
         view.costs = {};
         for (const c of p.hand) {
           const info = this.buildInfo(me, c);
-          const e = view.costs[c.id] = { cost: info.cost, why: info.why, borrow: info.borrow };
+          const e = view.costs[c.id] = { cost: info.cost, why: info.why, whyEn: info.why ? whyEn(info.why) : null, borrow: info.borrow };
           // Trả thay vàng (chỉ gửi khi xây được theo cách đó): destroy — id công trình của mình phá để xây miễn phí
           // (Giàn giáo; xây Nghĩa trang: mọi công trình); den — Hang trộm: bỏ tối đa den lá thay vàng
           const ds = p.city.filter((d) => d.key === 'framework' || c.key === 'necropolis');

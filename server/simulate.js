@@ -19,8 +19,8 @@ for (let n = 2; n <= 8; n++) {
     let steps = 0;
     while (g.phase !== 'ended') {
       const pi = g.currentActor();
-      // Thỉnh thoảng giả lập người chơi hết giờ (mất lượt / chọn ngẫu nhiên) ở bất kỳ bước nào trong lượt
-      const a = Math.random() < 0.04 ? { type: 'timeout' } : botAction(g, pi);
+      // Thỉnh thoảng giả lập người chơi hết giờ (mất lượt / chọn ngẫu nhiên) ở bất kỳ bước nào trong lượt; nửa số ván dùng bot khó
+      const a = Math.random() < 0.04 ? { type: 'timeout' } : botAction(g, pi, k % 2 ? 'hard' : 'normal');
       if (!a) throw new Error(`Bot không có hành động (n=${n}, phase=${g.phase}, key=${g.turn && g.turn.key})`);
       const before = gold();
       const logFrom = g.logSeq;

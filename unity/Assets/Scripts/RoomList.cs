@@ -26,14 +26,14 @@ public class RoomList : MonoBehaviour
     RectTransform list;
     float width;
     bool en;
-    Action<string, bool> join;
+    Action<string, bool, bool> join;
     int shown = -1;
 
     string T(string vi, string e) => en ? e : vi;
     static string Esc(string s) => (s ?? "").Replace("<", "‹"); // tên chủ phòng do người chơi đặt: chặn thẻ rich text
 
-    // Phủ kín parent (khung đã đặt cỡ width × H): tiêu đề + nút Làm mới, bên dưới danh sách cuộn; join(mã, có mật khẩu) khi bấm Vào
-    public static void Build(Transform parent, float width, bool en, Action<string, bool> join)
+    // Phủ kín parent (khung đã đặt cỡ width × H): tiêu đề + nút Làm mới, bên dưới danh sách cuộn; join(mã, có mật khẩu, xem) khi bấm Vào / Xem
+    public static void Build(Transform parent, float width, bool en, Action<string, bool, bool> join)
     {
         var p = Ui.Rect(parent, "rooms").Fill();
         var me = p.gameObject.AddComponent<RoomList>();
@@ -86,7 +86,7 @@ public class RoomList : MonoBehaviour
             string code = (string)r["code"];
             bool playing = (string)r["status"] == "playing", pw = (bool?)r["hasPassword"] == true, mine = Mine != null && code == Mine;
             var row = Ui.Row(list, 6).Size(iw, 46);
-            if (playing && !mine) row.gameObject.AddComponent<CanvasGroup>().alpha = 0.5f;
+            if (playing && !mine) row.gameObject.AddComponent<CanvasGroup>().alpha = 0.72f;
             Ui.Label(row, code, 18, Ui.GoldHi, true).Size(58, 46);
             var info = Ui.Label(row, $"{Esc((string)r["host"])}  <size=12>{Tags(r)}</size>\n<size=12><color=#a89c86>{Opts(r)}</color></size>", 15, Ui.Cream, false, TextAnchor.MiddleLeft);
             info.resizeTextForBestFit = true; // tên dài / chữ to vẫn nằm gọn 2 dòng
@@ -94,9 +94,11 @@ public class RoomList : MonoBehaviour
             info.resizeTextMaxSize = 15;
             info.Size(iw - 198, 46);
             Ui.Label(row, $"{(int?)r["players"]}/{(int?)r["max"]}", 15, Ui.Cream).Size(40, 46);
-            // Đang chơi / khoá: server từ chối người mới → ẩn nút, trừ phòng của mình (vào lại)
+            // Đang chờ / của mình: nút Vào / Vào lại; đang chơi và không khoá: nút Xem (khán giả)
             if (mine || !playing && (bool?)r["locked"] != true)
-                Ui.Btn(row, mine ? T("Vào lại", "Rejoin") : T("Vào", "Join"), () => join(code, pw), Ui.Gold, Ui.Ink, 15).Size(76, 38);
+                Ui.Btn(row, mine ? T("Vào lại", "Rejoin") : T("Vào", "Join"), () => join(code, pw, false), Ui.Gold, Ui.Ink, 15).Size(76, 38);
+            else if (playing && (bool?)r["locked"] != true)
+                Ui.Btn(row, T("Xem", "Watch"), () => join(code, pw, true), Ui.FieldBg, Ui.Cream, 14).Size(76, 38);
             else Ui.Rect(row, "gap").Size(76, 38); // giữ thẳng cột số người
         }
     }
