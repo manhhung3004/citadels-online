@@ -549,22 +549,38 @@ public class Client : MonoBehaviour
         if (!Hover.Touched) chatIn.ActivateInputField(); // điện thoại: không bật lại bàn phím ảo sau khi gửi
     }
 
+    // Trang đầu (phương án B người dùng duyệt): 1 khung chia 2 cột bằng đường kẻ — trái: logo, avatar lớn + tên, chọn avatar,
+    // Tạo bàn mới, mã bàn (+ mật khẩu khi cần); phải: danh sách bàn. Màn dọc: xếp chồng. Ô địa chỉ server chỉ có trong Editor
     void Home()
     {
-        float pw = Mathf.Min(420, W - 24), iw = pw - 60, ab = Mathf.Min(40, (iw - 35) / 8); // khung co theo màn; ab = cỡ hình đại diện
-        // Danh sách phòng đang chờ: màn ngang bên phải khung, màn dọc bên dưới; màn thấp thì thu cả 2 cho vừa
         bool side = W > H;
-        float lw = side ? Mathf.Min(420, W - pw - 36) : pw, fit = Mathf.Min(1, (H - 90) / (side ? 476f : 476 + 12 + RoomList.H));
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, (side ? -(lw + 12) / 2 : 0) * fit, (side ? 0 : (RoomList.H + 12) / 2 - 20) * fit, pw, 476 + (needPass ? 62 : 0));
-        p.localScale = Vector3.one * fit;
-        var col = Ui.Column(p, 14, 28);
-        Ui.Label(col, "Citadels", 44, Ui.Gold, true).Size(iw, 60);
-        Ui.Label(col, invited != null ? T($"Bạn được mời vào phòng {invited} — nhập tên rồi bấm Vào phòng", $"Invited to room {invited} — enter your name, then Join")
-            : T("Chọn hình đại diện, đặt tên rồi vào bàn", "Pick an avatar, enter your name, take a seat"), 16, invited != null ? Ui.GoldHi : Ui.Muted).Size(iw, 22);
-        // Hình đại diện: 8 nhân vật gốc; chọn thì sáng + to lên (không vẽ lại cả trang để không mất chữ đang gõ)
-        var avs = Ui.Row(col, 5).Size(iw, 44);
+        float pw = side ? Mathf.Min(820, W - 24) : W - 24, lw = side ? 290 : pw, pad = side ? 22 : 14, iw = lw - 2 * pad;
+        float ab = Mathf.Min(30, (iw - 35) / 8); // cỡ hình đại diện nhỏ
+        // cột hồ sơ: logo, (lời mời), avatar + tên, hàng avatar, [server], Tạo bàn, [mật khẩu], mã bàn
+        float need = pad * 2 + 46 + (invited != null ? 30 : 0) + 58 + ab + 10 + (Application.isEditor ? 54 : 0) + 58 + (needPass ? 54 : 0) + 44;
+        float ph = side ? Mathf.Clamp(need + 70, 440, H - 90) : H - 82, top = side ? ph : need;
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, side ? -20 : -35, pw, ph);
+        var left = Ui.Rect(p, "me").At(0, 1, 0, 0, lw, top);
+        var col = Ui.Column(left, 10, (int)pad);
+        col.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+        Ui.Label(col, "Citadels", side ? 34 : 28, Ui.Gold, true, TextAnchor.MiddleLeft).Size(iw, 46);
+        if (invited != null)
+            Ui.Label(col, T($"Bạn được mời vào bàn {invited} — nhập tên rồi bấm Vào", $"Invited to table {invited} — enter your name, then Join"), 13, Ui.GoldHi, false, TextAnchor.MiddleLeft).Size(iw, 30);
+        // avatar lớn (đang chọn) + tên
+        var me = Ui.Row(col, 10).Size(iw, 48);
+        me.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
+        var big = Ui.Rect(me, "avatar").Size(48, 48);
+        var nameIn = Ui.TextInput(me, T("Tên của bạn", "Your name"), nick).Size(iw - 58, 44);
+        // Hàng 8 nhân vật gốc; chọn thì sáng + to lên, avatar lớn đổi theo (không vẽ lại cả trang để không mất chữ đang gõ)
+        var avs = Ui.Row(col, 5).Size(iw, ab);
+        avs.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
         var opts = new List<(RectTransform r, string key)>();
-        void Mark() { foreach (var (r, k) in opts) { r.localScale = Vector3.one * (k == avatar ? 1.12f : 0.86f); r.GetComponent<CanvasGroup>().alpha = k == avatar ? 1 : 0.5f; } }
+        void Mark()
+        {
+            foreach (var (r, k) in opts) { r.localScale = Vector3.one * (k == avatar ? 1.12f : 0.86f); r.GetComponent<CanvasGroup>().alpha = k == avatar ? 1 : 0.5f; }
+            foreach (Transform c in big) Destroy(c.gameObject);
+            Ui.Badge(big, 48, AvatarColor(avatar), Icon(avatar));
+        }
         foreach (var key in AVATARS)
         {
             var holder = Ui.Rect(avs, key).Size(ab, ab);
@@ -575,45 +591,48 @@ public class Client : MonoBehaviour
             opts.Add((holder, key));
         }
         Mark();
-        var nameIn = Ui.TextInput(col, T("Tên của bạn", "Your name"), nick).Size(iw, 48);
-        var serverIn = Ui.TextInput(col, "ws://…", server).Size(iw, 48);
-        var codeIn = Ui.TextInput(col, T("Mã phòng (4 ký tự)", "Room code (4 letters)"), invited ?? joinCode ?? "").Size(iw, 48);
-        InputField passIn = null;
-        if (needPass)
-        {
-            passIn = Ui.TextInput(col, T("Mật khẩu bàn", "Table password"), "").Size(iw, 48);
-            passIn.contentType = InputField.ContentType.Password;
-        }
-        var row = Ui.Row(col, 12).Size(iw, 50);
+        var serverIn = Application.isEditor ? Ui.TextInput(col, "ws://…", server).Size(iw, 44) : null; // bản web: server = chính trang
+        if (side) Ui.Rect(col, "gap").gameObject.AddComponent<LayoutElement>().flexibleHeight = 1; // đẩy nút xuống đáy cột
         void Remember()
         {
             nick = nameIn.text.Trim();
-            server = serverIn.text.Trim();
+            if (serverIn) server = serverIn.text.Trim();
             PlayerPrefs.SetString("citadels-name", nick);
         }
-        Ui.Btn(row, T("Tạo phòng", "Create room"), () =>
+        Ui.Btn(col, T("Tạo bàn mới", "New table"), () =>
         {
             Remember();
             opened = false;
             Connect(new string(Enumerable.Range(0, 4).Select(_ => CODE_CHARS[UnityEngine.Random.Range(0, CODE_CHARS.Length)]).ToArray()), "create");
             Render();
-        }).Size((iw - 12) / 2, 50);
-        Ui.Btn(row, T("Vào phòng", "Join"), () =>
+        }, null, null, 18).Size(iw, 48);
+        InputField passIn = null;
+        if (needPass)
+        {
+            passIn = Ui.TextInput(col, T("Mật khẩu bàn", "Table password"), "").Size(iw, 44);
+            passIn.contentType = InputField.ContentType.Password;
+        }
+        var row = Ui.Row(col, 8).Size(iw, 44);
+        var codeIn = Ui.TextInput(row, T("Mã bàn…", "Table code…"), invited ?? joinCode ?? "").Size(iw - 84, 44);
+        Ui.Btn(row, T("Vào", "Join"), () =>
         {
             var code = codeIn.text.Trim().ToUpperInvariant();
-            if (!CODE_RE.IsMatch(code)) { Toast(T("Mã phòng gồm 4 ký tự", "Room codes have 4 characters")); return; }
+            if (!CODE_RE.IsMatch(code)) { Toast(T("Mã bàn gồm 4 ký tự", "Table codes have 4 characters")); return; }
             Remember();
             opened = false;
             invited = null;
             joinPass = passIn ? passIn.text : "";
             Connect(code, "join");
             Render();
-        }, Ui.Cream).Size((iw - 12) / 2, 50);
+        }, Ui.Cream).Size(76, 44);
+        // đường kẻ chia 2 phần + danh sách bàn
+        var line = Ui.Rect(p, "line");
+        if (side) line.At(0, 0.5f, lw, 0, 1, ph - 24); else line.At(0.5f, 1, 0, -top, pw - 24, 1);
+        line.gameObject.AddComponent<Image>().color = new Color(Ui.Gold.r, Ui.Gold.g, Ui.Gold.b, 0.3f);
+        var lp = Ui.Rect(p, "list").Fill(side ? lw + 1 : 0, 0, 0, side ? 0 : top + 1);
         RoomList.Server = server;
-        var lp = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, (side ? (pw + 12) / 2 : 0) * fit, (side ? 0 : -(476 + 12) / 2 - 20) * fit, lw, side ? 476 : RoomList.H);
-        lp.localScale = Vector3.one * fit;
         RoomList.Mine = PlayerPrefs.GetString("citadels-room", "");
-        RoomList.Build(lp, lw, En, (code, hasPw) =>
+        RoomList.Build(lp, side ? pw - lw - 1 : pw, En, (code, hasPw) =>
         {
             Remember();
             opened = false;

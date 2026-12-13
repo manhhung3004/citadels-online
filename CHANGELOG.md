@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Thay đổi — trang đầu 1 khung 2 cột (phương án B người dùng duyệt từ mockup)
+- Thay 2 khung rời bằng 1 khung chia đôi: trái logo, avatar lớn + tên, chọn avatar, Tạo bàn mới, mã bàn (+ mật khẩu khi cần); phải danh sách bàn. Điện thoại: xếp chồng. Bỏ ô địa chỉ server ở bản web (chỉ còn trong Editor).
+
 ### Tính năng — giữ bàn khi F5, danh sách bàn đang chơi, khoá bàn, mật khẩu
 - F5 / mở lại trang: tự vào lại đúng bàn đang ngồi (id người chơi lưu cố định trên máy, nhớ mã bàn; rời / bị mời ra / bàn không còn thì quên).
 - Danh sách bàn trên trang đầu có cả bàn đang chơi; nhãn Đang chờ / Đang chơi, Khoá, Mật khẩu; bàn của mình có nút Vào lại.
