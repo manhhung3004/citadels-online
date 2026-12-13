@@ -27,6 +27,19 @@ public class Client : MonoBehaviour
         "monkey", "narwhal", "owl", "panda", "parrot", "penguin", "pig", "rabbit", "rhino", "sloth", "walrus", "zebra" };
     static bool En;
     static string T(string vi, string en) => En ? en : vi;
+    // Đọc string an toàn từ JToken (tránh InvalidOperationException khi giá trị là JValue không phải string)
+    static string Str(JToken tok, string key)
+    {
+        var v = tok?[key];
+        return v is JValue jv ? jv.Value<string>() : v?.ToString();
+    }
+    // Đọc bool? an toàn từ JToken
+    static bool? Bool(JToken tok, string key)
+    {
+        var v = tok?[key];
+        if (v is JValue jv) return jv.Value is bool b ? (bool?)b : null;
+        return v?.Value<bool>();
+    }
 
     readonly Net net = new Net();
     string id; // id người chơi cố định trên máy này (PlayerPrefs): F5 / mở lại trang vẫn là người đó → vào lại đúng bàn
@@ -1259,26 +1272,29 @@ public class Client : MonoBehaviour
 
     void TurnBar(JObject t)
     {
-        if (t["drawn"] is JArray drawn && drawn.Count > 0)
+        try
         {
-            var g = Popup(T($"Chọn {t["keepLeft"]} lá giữ lại", $"Keep {t["keepLeft"]} card(s)"), drawn.Count, 112, 160);
-            foreach (var c in drawn)
+            if (t["drawn"] is JArray drawn && drawn.Count > 0)
             {
-                int cid = (int)c["id"];
-                Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), () => Act("keepCard", "cardId", cid), ArtOf(c), TintOf(c));
+                var g = Popup(T($"Chọn {Str(t, "keepLeft")} lá giữ lại", $"Keep {Str(t, "keepLeft")} card(s)"), drawn.Count, 112, 160);
+                foreach (var c in drawn)
+                {
+                    int cid = c["id"] is JValue jvId ? (int)jvId : (int?)c["id"] ?? 0;
+                    Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, Str(c, "color"), Desc(c), () => Act("keepCard", "cardId", cid), ArtOf(c), TintOf(c));
+                }
+                return;
             }
-            return;
-        }
-        // Bước bắt buộc sau kỹ năng: Thầy phép lấy 1 lá vừa xem, Nhà tiên tri trả bài cho từng người
-        if ((t["peek"] as JObject)?["cards"] is JArray peek) { WizardTake((int)t["peek"]["target"], peek); return; }
-        if (t["seerGive"] is JArray give && give.Count > 0) { SeerGive((int)give[0]); return; }
-        string key = (string)t["key"];
-        bool acted = (bool?)t["actionTaken"] == true;
-        var me = game["players"][(int)game["me"]];
-        var left = new List<string>(); // quyền còn chưa dùng (kết thúc lượt sớm thì hỏi lại)
-        var costs = game["costs"] as JObject;
-        if (acted && (game["hand"] as JArray ?? new JArray()).Any(c => costs?[(string)c["id"]] is JObject info && info["why"]?.Type == JTokenType.Null))
-            left.Add(T("xây công trình", "build a district"));
+            // Bước bắt buộc sau kỹ năng: Thầy phép lấy 1 lá vừa xem, Nhà tiên tri trả bài cho từng người
+            if ((t["peek"] as JObject)?["cards"] is JArray peek) { WizardTake((int)(t["peek"] as JObject)?["target"], peek); return; }
+            if (t["seerGive"] is JArray give && give.Count > 0) { SeerGive((int)(give[0] is JValue jvG ? jvG : give[0])); return; }
+            string key = Str(t, "key");
+            bool acted = Bool(t, "actionTaken") == true;
+            int meIdx = game["me"] is JValue jvMe ? (int)jvMe : (int?)game["me"] ?? -1;
+            var me = game["players"]?[meIdx];
+            var left = new List<string>(); // quyền còn chưa dùng (kết thúc lượt sớm thì hỏi lại)
+            var costs = game["costs"] as JObject;
+            if (acted && me != null && (game["hand"] as JArray ?? new JArray()).Any(c => costs?[(string)c["id"]] is JObject info && info["why"]?.Type == JTokenType.Null))
+                left.Add(T("xây công trình", "build a district"));
         RectTransform bar;
         if (Portrait)
         {
@@ -1297,41 +1313,41 @@ public class Client : MonoBehaviour
             Ui.Btn(bar, T("+2 vàng", "+2 gold"), () => Act("takeGold")).Size(110, 48);
             Ui.Btn(bar, T("Rút bài", "Draw cards"), () => Act("drawCards"), Ui.Cream).Size(120, 48);
         }
-        if ((bool?)t["threat"] == true)
+        if (Bool(t, "threat") == true)
         {
             Ui.Btn(bar, T("Trả nửa vàng", "Pay half"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = true })).Size(140, 48);
             Ui.Btn(bar, T("Từ chối", "Refuse"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = false }), Ui.Cream).Size(100, 48);
         }
-        var ch = game["cast"]?[t["rank"]?.ToString() ?? ""] as JObject;
-        if (ch?["color"]?.Type == JTokenType.String && (bool?)t["incomeTaken"] != true)
+        var ch = game["cast"]?[Str(t, "rank") ?? ""] as JObject;
+        if (ch?["color"]?.Type == JTokenType.String && Bool(t, "incomeTaken") != true)
         {
-            var col = Ui.District((string)ch["color"]);
+            var col = Ui.District(Str(ch, "color"));
             left.Add(T("thu thuế", "collect taxes"));
-            if ((string)ch["income"] == "choose") // Tu viện trưởng: thu bằng vàng hoặc bằng bài (server tự giới hạn số lượng)
+            if (Str(ch, "income") == "choose") // Tu viện trưởng: thu bằng vàng hoặc bằng bài (server tự giới hạn số lượng)
             {
                 Ui.Btn(bar, T("Thuế: vàng", "Taxes: gold"), () => Emit("action", new JObject { ["type"] = "income", ["gold"] = 99 }), col, Color.white).Size(120, 48);
                 Ui.Btn(bar, T("Thuế: bài", "Taxes: cards"), () => Emit("action", new JObject { ["type"] = "income", ["gold"] = 0 }), col, Color.white).Size(120, 48);
             }
             else Ui.Btn(bar, T("Thu thuế", "Taxes"), () => Act("income"), col, Color.white).Size(110, 48);
         }
-        if (ACTIVE.Contains(key) && (bool?)t["abilityUsed"] != true) // Nhà tiên tri, Học giả không cần chọn gì: bấm là dùng
+        if (ACTIVE.Contains(key) && Bool(t, "abilityUsed") != true) // Nhà tiên tri, Học giả không cần chọn gì: bấm là dùng
         {
             left.Add(T("dùng kỹ năng", "use your ability"));
             Ui.Btn(bar, T("Kỹ năng", "Ability"), () => { if (key == "seer" || key == "scholar") Act("ability"); else OpenSkill(key); }, Ui.Danger, Color.white).Size(110, 48);
         }
-        if (Has(me, "laboratory") && (bool?)t["labUsed"] != true)
+        if (me != null && Has(me, "laboratory") && Bool(t, "labUsed") != true)
         {
             left.Add(T("dùng Phòng thí nghiệm", "use the Laboratory"));
             Ui.Btn(bar, T("Phòng thí nghiệm", "Laboratory"), () => OpenSkill("lab"), Ui.District("purple"), Color.white, 14).Size(140, 48);
         }
-        if (Has(me, "museum") && (bool?)t["museumUsed"] != true && ((JArray)game["hand"]).Count > 0)
+        if (me != null && Has(me, "museum") && Bool(t, "museumUsed") != true && ((JArray)game["hand"]).Count > 0)
         {
             left.Add(T("dùng Bảo tàng", "use the Museum"));
             Ui.Btn(bar, T("Bảo tàng", "Museum"), () => OpenSkill("museum"), Ui.District("purple"), Color.white).Size(110, 48);
         }
         if ((game["armory"] as JArray)?.Count > 0)
             Ui.Btn(bar, T("Kho vũ khí", "Armory"), () => OpenSkill("armory"), Ui.District("purple"), Color.white).Size(110, 48);
-        if (Has(me, "smithy") && (bool?)t["smithyUsed"] != true)
+        if (me != null && Has(me, "smithy") && Bool(t, "smithyUsed") != true)
         {
             left.Add(T("dùng Lò rèn", "use the Smithy"));
             Ui.Btn(bar, T("Lò rèn", "Smithy"), () => Act("smithy"), Ui.District("purple"), Color.white).Size(100, 48);
@@ -1341,7 +1357,7 @@ public class Client : MonoBehaviour
         var end = Ui.Btn(bar, T("Kết thúc lượt", "End turn"), () =>
         {
             // Hoàng đế bắt buộc trao vương miện (server từ chối kết thúc lượt) → mở luôn kỹ năng thay vì hỏi
-            if (key == "emperor" && (bool?)t["abilityUsed"] != true) { Toast(T("Hoàng đế phải trao vương miện trước khi kết thúc lượt", "The Emperor must give away the crown before ending the turn")); OpenSkill(key); }
+            if (key == "emperor" && Bool(t, "abilityUsed") != true) { Toast(T("Hoàng đế phải trao vương miện trước khi kết thúc lượt", "The Emperor must give away the crown before ending the turn")); OpenSkill(key); }
             else if (left.Count == 0) Act("endTurn");
             else Ask(T($"Bạn vẫn còn có thể {string.Join(", ", left)}.\nVẫn kết thúc lượt?", $"You can still {string.Join(", ", left)}.\nEnd your turn anyway?"),
                 T("Kết thúc lượt", "End turn"), () => Act("endTurn"), true);
@@ -1351,6 +1367,12 @@ public class Client : MonoBehaviour
         barNow = skillTurn;
         if (barNow != barShown) Anim.Pop(bar, new Vector2(0, -90)); // đầu lượt: thanh nút trượt từ dưới lên
         if (skill != null) SkillPopup();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"TurnBar lỗi: {ex}");
+            Toast(T("Lỗi hiển thị lượt chơi", "Turn display error"));
+        }
     }
 
     void OpenSkill(string s) { skill = s; picks.Clear(); Render(); }
