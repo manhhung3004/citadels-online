@@ -27,18 +27,25 @@ public class Client : MonoBehaviour
         "monkey", "narwhal", "owl", "panda", "parrot", "penguin", "pig", "rabbit", "rhino", "sloth", "walrus", "zebra" };
     static bool En;
     static string T(string vi, string en) => En ? en : vi;
-    // Đọc string an toàn từ JToken (tránh InvalidOperationException khi giá trị là JValue không phải string)
+    // Đọc JToken con an toàn (trả null nếu container không phải JObject)
+    static JToken GetVal(JToken container, string key) => container is JObject o ? o[key] : null;
+    // Đọc string an toàn từ JToken
     static string Str(JToken tok, string key)
     {
-        var v = tok?[key];
-        return v is JValue jv ? jv.Value<string>() : v?.ToString();
+        var v = GetVal(tok, key);
+        return v == null || v.Type == JTokenType.Null ? null : v is JValue jv ? jv.Value?.ToString() : v.ToString();
     }
     // Đọc bool? an toàn từ JToken
     static bool? Bool(JToken tok, string key)
     {
-        var v = tok?[key];
-        if (v is JValue jv) return jv.Value is bool b ? (bool?)b : null;
-        return v?.Value<bool>();
+        var v = GetVal(tok, key);
+        return v is JValue jv && jv.Type == JTokenType.Boolean ? (bool?)jv : null;
+    }
+    // Đọc int? an toàn từ JToken (JSON integer là Int64 trong Newtonsoft.Json)
+    static int? GetInt(JToken container, string key)
+    {
+        var v = GetVal(container, key);
+        return v is JValue jv && jv.Type == JTokenType.Integer ? (int?)(int)jv : null;
     }
 
     readonly Net net = new Net();
@@ -1030,7 +1037,7 @@ public class Client : MonoBehaviour
         if (!ended && me >= 0) Hand(mine); // kết thúc ván / khán giả: không vẽ bài trên tay
         if (!(ended && Portrait)) ZoomBar(); // màn dọc: bảng điểm che cột nút
         if (ended) Results();
-        else if (me >= 0 && game["draft"]?["options"] is JArray opts) Picker(opts);
+        else if (me >= 0 && GetVal(game, "draft") is JObject d && d["options"] is JArray opts) Picker(opts);
         else if (me >= 0 && game["theater"] is JObject th && (int?)th["pi"] == me) Theater(th);
         else if (mine) TurnBar(turn);
     }
@@ -1041,13 +1048,16 @@ public class Client : MonoBehaviour
         int maxRank = (int?)game["maxRank"] ?? 8;
         var cast = game["cast"] as JObject;
         var faceUp = (game["faceUp"] as JArray ?? new JArray()).Select(x => (int)x).ToHashSet();
-        var warrants = (game["warrants"]?["ranks"] as JArray ?? new JArray()).Select(x => (int)x).ToHashSet();
-        int? warrantSigned = (int?)game["warrants"]?["signed"];
-        var threats = (game["threats"]?["ranks"] as JArray ?? new JArray()).Select(x => (int)x).ToHashSet();
-        int? threatReal = (int?)game["threats"]?["real"];
-        var myChars = me >= 0 ? (game["players"][me]["chars"] as JArray ?? new JArray()).Select(x => (int)x).ToHashSet() : new HashSet<int>();
-        int? killed = (int?)game["killed"], robbed = (int?)game["robbed"], bewitched = (int?)game["bewitched"], cur = (int?)game["currentRank"];
-        int taxPool = (int?)game["taxPool"] ?? 0;
+        var warrantsObj = GetVal(game, "warrants");
+        var warrants = (warrantsObj is JObject wo ? wo["ranks"] as JArray : null ?? new JArray()).Select(x => (int)x).ToHashSet();
+        int? warrantSigned = GetInt(warrantsObj, "signed");
+        var threatsObj = GetVal(game, "threats");
+        var threats = (threatsObj is JObject to ? to["ranks"] as JArray : null ?? new JArray()).Select(x => (int)x).ToHashSet();
+        int? threatReal = GetInt(threatsObj, "real");
+        var playersObj = GetVal(game, "players");
+        var myChars = me >= 0 && playersObj is JArray pa && me < pa.Count ? ((pa[me] as JObject)?["chars"] as JArray ?? new JArray()).Select(x => (int)x).ToHashSet() : new HashSet<int>();
+        int? killed = GetInt(game, "killed"), robbed = GetInt(game, "robbed"), bewitched = GetInt(game, "bewitched"), cur = GetInt(game, "currentRank");
+        int taxPool = GetInt(game, "taxPool") ?? 0;
 
         float cw = Portrait ? Mathf.Floor((W - 36 - (maxRank - 1) * 3) / maxRank) : Compact ? 32 : 34;
         float ch = Portrait ? 36 : 40;
@@ -1072,7 +1082,7 @@ public class Client : MonoBehaviour
             if (c != null)
             {
                 var ic = Ui.Rect(chip, "icon").At(0.5f, 0.5f, 0, -1, ch * 0.55f, ch * 0.55f).gameObject.AddComponent<RawImage>();
-                ic.texture = Icon((string)c["key"]);
+                ic.texture = Icon(Str(c, "key"));
                 ic.color = isCur ? Ui.Ink : (isFaceUp || isKilled) ? new Color(1, 1, 1, 0.35f) : Color.white;
                 ic.raycastTarget = false;
             }
@@ -1089,7 +1099,7 @@ public class Client : MonoBehaviour
             btn.onClick.AddListener(() =>
             {
                 Sfx.Play("click");
-                string nm = c == null ? $"{rank}·?" : $"{rank}·{(string)c[En ? "nameEn" : "name"]}";
+                string nm = c == null ? $"{rank}·?" : $"{rank}·{Str(c, En ? "nameEn" : "name")}";
                 var st = new List<string>();
                 if (isMine) st.Add(T("Bạn", "You"));
                 if (isCur) st.Add(T("Đang tới lượt", "Acting now"));
@@ -1220,7 +1230,7 @@ public class Client : MonoBehaviour
         Stat("ui-city", Ui.Cream, $"{p["citySize"]}/{game["target"]}", 40);
         for (int i = 0; i < ranks.Count; i++)
         {
-            string key = (string)(game["cast"]?[ranks[i].ToString()] as JObject)?["key"];
+            string key = Str((game["cast"] as JObject)?[ranks[i].ToString()], "key");
             Ui.Badge(box, badge, Table.Robe(ranks[i]), Icon(key)).At(1, 0.5f, -8 * s - i * (badge + 4 * s), 0, badge, badge);
         }
     }
@@ -1294,21 +1304,22 @@ public class Client : MonoBehaviour
                 var g = Popup(T($"Chọn {Str(t, "keepLeft")} lá giữ lại", $"Keep {Str(t, "keepLeft")} card(s)"), drawn.Count, 112, 160);
                 foreach (var c in drawn)
                 {
-                    int cid = c["id"] is JValue jvId ? (int)jvId : (int?)c["id"] ?? 0;
-                    Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, Str(c, "color"), Desc(c), () => Act("keepCard", "cardId", cid), ArtOf(c), TintOf(c));
+                    int cid = GetInt(c, "id") ?? 0;
+                    Ui.Card(g, Name(c), GetInt(c, "cost") ?? 0, Str(c, "color"), Desc(c), () => Act("keepCard", "cardId", cid), ArtOf(c), TintOf(c));
                 }
                 return;
             }
             // Bước bắt buộc sau kỹ năng: Thầy phép lấy 1 lá vừa xem, Nhà tiên tri trả bài cho từng người
-            if ((t["peek"] as JObject)?["cards"] is JArray peek) { WizardTake((int)(t["peek"] as JObject)?["target"], peek); return; }
+            if (GetVal(t, "peek") is JObject pk && pk["cards"] is JArray peek) { WizardTake(GetInt(pk, "target") ?? 0, peek); return; }
             if (t["seerGive"] is JArray give && give.Count > 0) { SeerGive((int)(give[0] is JValue jvG ? jvG : give[0])); return; }
             string key = Str(t, "key");
             bool acted = Bool(t, "actionTaken") == true;
-            int meIdx = game["me"] is JValue jvMe ? (int)jvMe : (int?)game["me"] ?? -1;
-            var me = game["players"]?[meIdx];
+            int meIdx = GetInt(game, "me") ?? -1;
+            var playersArr = game["players"] as JArray;
+            var me = meIdx >= 0 && playersArr != null && meIdx < playersArr.Count ? playersArr[meIdx] : null;
             var left = new List<string>(); // quyền còn chưa dùng (kết thúc lượt sớm thì hỏi lại)
             var costs = game["costs"] as JObject;
-            if (acted && me != null && (game["hand"] as JArray ?? new JArray()).Any(c => costs?[(string)c["id"]] is JObject info && info["why"]?.Type == JTokenType.Null))
+            if (acted && me != null && (game["hand"] as JArray ?? new JArray()).Any(c => costs?[Str(c, "id") ?? ""] is JObject info && info["why"]?.Type == JTokenType.Null))
                 left.Add(T("xây công trình", "build a district"));
         RectTransform bar;
         if (Portrait)
@@ -1333,7 +1344,7 @@ public class Client : MonoBehaviour
             Ui.Btn(bar, T("Trả nửa vàng", "Pay half"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = true })).Size(140, 48);
             Ui.Btn(bar, T("Từ chối", "Refuse"), () => Emit("action", new JObject { ["type"] = "threat", ["pay"] = false }), Ui.Cream).Size(100, 48);
         }
-        var ch = game["cast"]?[Str(t, "rank") ?? ""] as JObject;
+        var ch = (game["cast"] as JObject)?[Str(t, "rank") ?? ""] as JObject;
         if (ch?["color"]?.Type == JTokenType.String && Bool(t, "incomeTaken") != true)
         {
             var col = Ui.District(Str(ch, "color"));
@@ -1483,7 +1494,7 @@ public class Client : MonoBehaviour
                 foreach (int pi in others.Where(i => (int?)players[i]["handCount"] > 0)) opts.Add(($"{PName(pi)} · {players[pi]["handCount"]} {T("lá", "cards")}", () => UseSkill(new JObject { ["target"] = pi }), false));
                 break;
             case "spied":
-                if (game["turn"]?["spied"] is JObject sp && sp["cards"] is JArray sc)
+                if (GetVal(game["turn"], "spied") is JObject sp && sp["cards"] is JArray sc)
                 {
                     int sti = (int)sp["target"];
                     var g = Popup(T($"Bài của {PName(sti)} ({sc.Count} lá · đoán {ColorName((string)sp["color"])})", $"{PName(sti)}'s hand ({sc.Count} cards · named {ColorName((string)sp["color"])})"),
@@ -1623,12 +1634,12 @@ public class Client : MonoBehaviour
 
     void Picker(JArray opts)
     {
-        bool discard = (bool?)game["draft"]["awaitingDiscard"] == true;
+        bool discard = Bool(GetVal(game, "draft"), "awaitingDiscard") == true;
         var g = Popup(discard ? T("Chọn 1 nhân vật để bỏ úp", "Discard a character face down") : T("Chọn nhân vật của bạn", "Choose your character"), opts.Count, 140, 200);
         foreach (var o in opts)
         {
             int r = (int)o;
-            var c = game["cast"]?[r.ToString()] as JObject;
+            var c = (game["cast"] as JObject)?[r.ToString()] as JObject;
             Ui.Card(g, c == null ? "?" : (string)c[En ? "nameEn" : "name"], r, (string)c?["color"], c == null ? "" : (string)c[En ? "descEn" : "desc"], () => Act("pick", "rank", r),
                 c == null ? null : Icon((string)c["key"]), c == null ? (Color?)null : Table.Robe(r));
         }
