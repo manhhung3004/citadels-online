@@ -18,7 +18,9 @@ const NO_ROOM = (pid) => ({ you: pid, room: null, game: null });
 const cleanId = (s) => String(s || '').slice(0, 64);
 const cleanName = (s) => String(s || '').trim().slice(0, 20) || 'Người chơi';
 // Avatar: 1 trong các icon nhân vật (client vẽ từ icons.js); '' = chữ cái đầu tên
-const AVATARS = new Set(['assassin', 'thief', 'magician', 'king', 'bishop', 'merchant', 'architect', 'warlord', 'witch', 'magistrate', 'spy', 'blackmailer', 'wizard', 'seer', 'emperor', 'abbot', 'alchemist', 'navigator', 'scholar', 'diplomat', 'marshal', 'artist', 'queen', 'taxcollector']);
+// Hình đại diện: đầu thú (unity/Assets/Resources/Avatars, Client.AVATARS) — không dùng icon nhân vật để khỏi nhìn nhầm
+const AVATARS = new Set(['bear', 'chick', 'chicken', 'cow', 'crocodile', 'dog', 'duck', 'frog', 'giraffe', 'gorilla', 'hippo', 'horse',
+  'monkey', 'narwhal', 'owl', 'panda', 'parrot', 'penguin', 'pig', 'rabbit', 'rhino', 'sloth', 'walrus', 'zebra']);
 const cleanAvatar = (a) => (AVATARS.has(a) ? a : '');
 // Dữ liệu client gửi lên: chỉ nhận object / chuỗi / boolean
 const cleanArg = (arg) => (arg && typeof arg === 'object' ? arg : typeof arg === 'string' || typeof arg === 'boolean' ? arg : {});

@@ -22,7 +22,9 @@ public class Client : MonoBehaviour
     static readonly HashSet<string> ACTIVE = new HashSet<string> { "assassin", "witch", "magistrate", "thief", "spy", "blackmailer", "magician",
         "wizard", "seer", "emperor", "abbot", "navigator", "scholar", "warlord", "marshal", "diplomat", "artist" };
     static readonly string[] COLORS = { "yellow", "blue", "green", "red", "purple" };
-    static readonly string[] AVATARS = { "assassin", "thief", "magician", "king", "bishop", "merchant", "architect", "warlord" }; // server nhận thêm nhân vật khác
+    // Hình đại diện: đầu thú Kenney Animal Pack Redux (CC0, Resources/Avatars) — khác hẳn icon nhân vật để không nhìn nhầm. Server nhận đúng danh sách này
+    static readonly string[] AVATARS = { "bear", "chick", "chicken", "cow", "crocodile", "dog", "duck", "frog", "giraffe", "gorilla", "hippo", "horse",
+        "monkey", "narwhal", "owl", "panda", "parrot", "penguin", "pig", "rabbit", "rhino", "sloth", "walrus", "zebra" };
     static bool En;
     static string T(string vi, string en) => En ? en : vi;
 
@@ -115,7 +117,8 @@ public class Client : MonoBehaviour
         nick = PlayerPrefs.GetString("citadels-name", "");
         id = PlayerPrefs.GetString("citadels-id", "");
         if (id.Length != 32) { id = Guid.NewGuid().ToString("N"); PlayerPrefs.SetString("citadels-id", id); }
-        avatar = PlayerPrefs.GetString("citadels-avatar", AVATARS[UnityEngine.Random.Range(0, AVATARS.Length)]);
+        avatar = PlayerPrefs.GetString("citadels-avatar", "");
+        if (Array.IndexOf(AVATARS, avatar) < 0) avatar = AVATARS[UnityEngine.Random.Range(0, AVATARS.Length)]; // chưa chọn / còn lưu icon nhân vật kiểu cũ
         En = PlayerPrefs.GetInt("citadels-en", 0) == 1;
         invited = Invite.RoomFromUrl();
         Invite.ClearUrl();
@@ -294,7 +297,7 @@ public class Client : MonoBehaviour
         table.Sync(game);
         // Kết thúc ván: bục vinh danh 3 người đứng đầu (tượng theo avatar); Chơi lại: về phòng chờ xong thì bắt đầu luôn
         if ((string)game?["phase"] == "ended" && game["results"] is JArray res)
-            table.Podium(res.Take(3).Select(r => { var av = AvatarOf(game["players"][(int)r["pi"]]); return (av, Array.IndexOf(AVATARS, av) + 1); }).ToList());
+            table.Podium(res.Take(3).Select(r => { var av = AvatarOf(game["players"][(int)r["pi"]]); return (av, Array.IndexOf(AVATARS, av) % 8 + 1); }).ToList());
         if (restart && game == null && roomInfo != null)
         {
             restart = false;
@@ -381,6 +384,7 @@ public class Client : MonoBehaviour
         TopBar();
         if (emotePick && roomInfo != null)
             Emotes.Picker(root, En, k => { emotePick = false; Emit("emote", k); Render(); }).At(1, 1, -12, -70, Emotes.PickerW, Emotes.PickerH);
+        if (avatarPick) AvatarPicker();
         if (askYes != null) Confirm();
         var box = Ui.Box(root, new Color(0.5f, 0.12f, 0.08f, 0.95f)).At(0.5f, 1, 0, Portrait ? -150 : -74, Mathf.Min(520, W - 24), 44);
         toast = Ui.Label(box, toastText, 16, Color.white);
@@ -412,6 +416,51 @@ public class Client : MonoBehaviour
         Ui.Btn(bar, T("Huỷ", "Cancel"), () => { askYes = null; Render(); }, Ui.FieldBg, Ui.Cream).Size(130, 46);
         var yes = askYes;
         Ui.Btn(bar, askYesText, () => { askYes = null; yes(); Render(); }, Ui.Danger, Color.white).Size(150, 46);
+    }
+
+    bool avatarPick;
+
+    // Avatar của mình: bấm để mở bảng chọn hình (cỡ lớn thì có nhãn "Đổi" ở góc). before: cất dữ liệu đang gõ trước khi vẽ lại
+    void MyAvatar(RectTransform holder, float size, string key, Action before = null)
+    {
+        holder.gameObject.AddComponent<Image>().color = Color.clear; // vùng bấm
+        Ui.Avatar(holder, size, Face(key));
+        if (size >= 40) Ui.Label(Ui.Box(holder, Ui.Gold).At(1, 0, 8, -4, 34, 17), T("Đổi", "Edit"), 10, Ui.Ink, true);
+        holder.gameObject.AddComponent<Button>().onClick.AddListener(() => { Sfx.Play("click"); before?.Invoke(); avatarPick = true; Render(); });
+    }
+
+    // Bảng chọn hình đại diện (24 đầu thú). Đang ở trong bàn thì báo server (setAvatar) để mọi người thấy ngay
+    void AvatarPicker()
+    {
+        var dim = Ui.Rect(root, "dim").Fill();
+        dim.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, 0.75f);
+        dim.gameObject.AddComponent<Button>().onClick.AddListener(() => { avatarPick = false; Render(); }); // bấm ra ngoài: đóng
+        int cols = W > H ? 8 : W < 420 ? 5 : 6, rows = (AVATARS.Length + cols - 1) / cols;
+        float cell = Mathf.Min(64, (Mathf.Min(W > H ? 620 : 460, W - 24) - 40 - (cols - 1) * 10) / cols), gh = rows * cell + (rows - 1) * 10;
+        float pw = cols * cell + (cols - 1) * 10 + 40;
+        var p = Ui.Box(dim, Ui.Panel).At(0.5f, 0.5f, 0, 0, pw, gh + 116);
+        p.gameObject.AddComponent<Button>(); // bấm trong khung không lọt xuống lớp tối
+        popNow = "avatar";
+        if (popShown != popNow) Anim.Pop(p);
+        Ui.Label(p, T("Chọn hình đại diện", "Choose your avatar"), 19, Ui.GoldHi, true).rectTransform.At(0.5f, 1, 0, -14, pw - 40, 30);
+        var g = Ui.Grid(p, cell, cell, cols).At(0.5f, 1, 0, -56, pw - 40, gh);
+        g.GetComponent<GridLayoutGroup>().spacing = new Vector2(10, 10);
+        foreach (var key in AVATARS)
+        {
+            var h = Ui.Rect(g, key);
+            h.gameObject.AddComponent<Image>().color = key == avatar ? new Color(Ui.Gold.r, Ui.Gold.g, Ui.Gold.b, 0.35f) : Color.clear; // nền sáng: hình đang chọn
+            Ui.Avatar(h, cell * 0.78f, Face(key));
+            h.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                Sfx.Play("click");
+                avatar = key;
+                PlayerPrefs.SetString("citadels-avatar", key);
+                avatarPick = false;
+                if (roomInfo != null) Emit("setAvatar", new JObject { ["avatar"] = key });
+                Render();
+            });
+        }
+        Ui.Btn(p, T("Đóng", "Close"), () => { avatarPick = false; Render(); }, Ui.FieldBg, Ui.Cream, 14).GetComponent<RectTransform>().At(0.5f, 0, 0, 14, 110, 36);
     }
 
     // Bảng bên phải (đóng / mở bằng nút trên thanh trên hoặc bấm ghế): nhật ký, chat, thành phố 1 người
@@ -560,9 +609,8 @@ public class Client : MonoBehaviour
     {
         bool side = W > H || W >= 700; // iPad dọc cũng đủ rộng cho 2 cột
         float pw = side ? Mathf.Min(820, W - 24) : W - 24, lw = side ? 290 : pw, pad = side ? 22 : 14, iw = lw - 2 * pad;
-        float ab = Mathf.Min(30, (iw - 35) / 8); // cỡ hình đại diện nhỏ
-        // cột hồ sơ: logo, (lời mời), avatar + tên, hàng avatar, [server], Tạo bàn, [mật khẩu], mã bàn
-        float need = pad * 2 + (invited != null ? 30 : 0) + 58 + ab + 10 + (Application.isEditor ? 54 : 0) + 58 + (needPass ? 54 : 0) + 44;
+        // cột hồ sơ: logo, (lời mời), avatar + tên, [server], Tạo bàn, [mật khẩu], mã bàn
+        float need = pad * 2 + (invited != null ? 30 : 0) + 74 + (Application.isEditor ? 54 : 0) + 58 + (needPass ? 54 : 0) + 44;
         bool logo = !side || need + 56 <= H - 88; // điện thoại xoay ngang mà thêm ô mật khẩu: bỏ logo cho vừa
         if (logo) need += 56;
         // khung không cao quá màn, mép trên luôn nằm dưới thanh nút góc phải (Menu / Luật…)
@@ -574,31 +622,12 @@ public class Client : MonoBehaviour
         if (logo) Ui.Label(col, "Citadels", side ? 34 : 28, Ui.Gold, true, TextAnchor.MiddleLeft).Size(iw, 46);
         if (invited != null)
             Ui.Label(col, T($"Bạn được mời vào bàn {invited} — nhập tên rồi bấm Vào", $"Invited to table {invited} — enter your name, then Join"), 13, Ui.GoldHi, false, TextAnchor.MiddleLeft).Size(iw, 30);
-        // avatar lớn (đang chọn) + tên
-        var me = Ui.Row(col, 10).Size(iw, 48);
+        // avatar lớn (bấm để chọn hình khác) + tên
+        var me = Ui.Row(col, 14).Size(iw, 64);
         me.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-        var big = Ui.Rect(me, "avatar").Size(48, 48);
-        var nameIn = Ui.TextInput(me, T("Tên của bạn", "Your name"), nick).Size(iw - 58, 44);
-        // Hàng 8 nhân vật gốc; chọn thì sáng + to lên, avatar lớn đổi theo (không vẽ lại cả trang để không mất chữ đang gõ)
-        var avs = Ui.Row(col, 5).Size(iw, ab);
-        avs.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleLeft;
-        var opts = new List<(RectTransform r, string key)>();
-        void Mark()
-        {
-            foreach (var (r, k) in opts) { r.localScale = Vector3.one * (k == avatar ? 1.12f : 0.86f); r.GetComponent<CanvasGroup>().alpha = k == avatar ? 1 : 0.5f; }
-            foreach (Transform c in big) Destroy(c.gameObject);
-            Ui.Badge(big, 48, AvatarColor(avatar), Icon(avatar));
-        }
-        foreach (var key in AVATARS)
-        {
-            var holder = Ui.Rect(avs, key).Size(ab, ab);
-            holder.gameObject.AddComponent<Image>().color = Color.clear; // vùng bấm
-            holder.gameObject.AddComponent<CanvasGroup>();
-            Ui.Badge(holder, ab, AvatarColor(key), Icon(key));
-            holder.gameObject.AddComponent<Button>().onClick.AddListener(() => { avatar = key; PlayerPrefs.SetString("citadels-avatar", key); Mark(); });
-            opts.Add((holder, key));
-        }
-        Mark();
+        var big = Ui.Rect(me, "avatar").Size(60, 60);
+        var nameIn = Ui.TextInput(me, T("Tên của bạn", "Your name"), nick).Size(iw - 74, 44);
+        MyAvatar(big, 60, avatar, () => nick = nameIn.text.Trim()); // giữ chữ đang gõ khi vẽ lại
         var serverIn = Application.isEditor ? Ui.TextInput(col, "ws://…", server).Size(iw, 44) : null; // bản web: server = chính trang
         if (side) Ui.Rect(col, "gap").gameObject.AddComponent<LayoutElement>().flexibleHeight = 1; // đẩy nút xuống đáy cột
         void Remember()
@@ -755,7 +784,8 @@ public class Client : MonoBehaviour
         memberRows[mid] = row;
         var av = AvatarOf(m);
         float a = small ? 22 : 26;
-        Ui.Badge(Ui.Rect(row, "avatar").Size(a, a), a, AvatarColor(av), Icon(av));
+        var holder = Ui.Rect(row, "avatar").Size(a, a);
+        if (mid == id) MyAvatar(holder, a, av); else Ui.Avatar(holder, a, Face(av)); // avatar của mình: bấm để đổi
         Ui.Label(row, mname, small ? 13 : 15, Ui.Cream, false, TextAnchor.MiddleLeft).verticalOverflow = VerticalWrapMode.Truncate;
         void Tag(string s, Color bg, Color fg) => Ui.Label(Ui.Box(row, bg).Size(12 + 6.5f * s.Length, 18), s, 10, fg, true);
         if (!small)
@@ -1002,7 +1032,7 @@ public class Client : MonoBehaviour
         var ranks = (p["chars"] as JArray ?? new JArray()).Select(r => (int)r).ToList();
         float x0 = 54 * s, x = x0, badge = 50 * s, right = ranks.Count * (badge + 4 * s) + 8 * s;
         var av = AvatarOf(p);
-        Ui.Badge(box, 42 * s, AvatarColor(av), Icon(av)).At(0, 0.5f, 7 * s, 0, 42 * s, 42 * s);
+        Ui.Avatar(box, 42 * s, Face(av)).At(0, 0.5f, 7 * s, 0, 42 * s, 42 * s);
         if ((bool?)p["hasCrown"] == true)
         {
             var crown = Ui.Rect(box, "crown").At(0, 1, x, -9 * s, 20 * s, 20 * s).gameObject.AddComponent<RawImage>();
@@ -1419,7 +1449,7 @@ public class Client : MonoBehaviour
             Ui.Label(rank, (i + 1).ToString(), 17, i < 3 ? Ui.Ink : Ui.Cream, true);
             var pl = players[(int)r["pi"]];
             var av = AvatarOf(pl);
-            Ui.Badge(row, 36, AvatarColor(av), Icon(av)).At(0, 0.5f, 42, 0, 36, 36);
+            Ui.Avatar(row, 36, Face(av)).At(0, 0.5f, 42, 0, 36, 36);
             Ui.Label(row, Esc((string)r["name"]), 17, Ui.Cream, true, TextAnchor.MiddleLeft).rectTransform.At(0, 1, 86, -2, pw - 200, 24);
             var parts = new List<string> { T($"Công trình {r["base"]}", $"Districts {r["base"]}") };
             if ((int?)r["colorBonus"] > 0) parts.Add(T($"Đủ 5 màu +{r["colorBonus"]}", $"5 colors +{r["colorBonus"]}"));
@@ -1543,16 +1573,17 @@ public class Client : MonoBehaviour
     static Texture Icon(string key)
     {
         if (key == null) return null;
-        if (!icons.TryGetValue(key, out var t)) icons[key] = t = Resources.Load<Texture2D>("Icons/" + key);
+        if (!icons.TryGetValue(key, out var t)) icons[key] = t = Resources.Load<Texture2D>(key[0] == '@' ? "Avatars/" + key.Substring(1) : "Icons/" + key);
         return t;
     }
     // Hình đại diện của 1 người (theo id, tra trong danh sách phòng); bot / chưa chọn → nhân vật cố định theo tên
     string AvatarOf(JToken p)
     {
         string av = (string)(roomInfo?["members"] as JArray)?.FirstOrDefault(m => (string)m["id"] == (string)p["id"])?["avatar"];
-        return string.IsNullOrEmpty(av) ? AVATARS[((string)p["name"] ?? "").Sum(ch => ch) % AVATARS.Length] : av;
+        return Array.IndexOf(AVATARS, av) < 0 ? AVATARS[((string)p["name"] ?? "").Sum(ch => ch) % AVATARS.Length] : av;
     }
-    static Color AvatarColor(string key) => Table.Robe(Array.IndexOf(AVATARS, key) + 1);
+    static Color AvatarColor(string key) => Table.Robe(Array.IndexOf(AVATARS, key) % 9 + 1);
+    static Texture Face(string key) => Icon("@" + key); // ảnh đầu thú (Resources/Avatars), chung bộ nhớ đệm với icon
     static Texture ArtOf(JToken c) => Icon((string)c["key"]) ?? Table.Art(c);
     // Màu huy hiệu công trình theo màu công trình (huy hiệu nhân vật: màu áo của số đó, xem Picker)
     static Color? TintOf(JToken c) => Icon((string)c["key"]) ? Ui.District((string)c["color"]) : (Color?)null;

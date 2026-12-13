@@ -300,16 +300,30 @@ public static class Ui
     }
 
     // Huy hiệu tròn (giữa parent): viền vàng, nền màu c có bóng, icon trắng ở giữa
+    static Image Disc(Transform p, float s, Color col)
+    {
+        var img = Rect(p, "disc").At(0.5f, 0.5f, 0, 0, s, s).gameObject.AddComponent<Image>();
+        img.sprite = circle;
+        img.color = col;
+        img.raycastTarget = false;
+        return img;
+    }
+
+    // Hình đại diện người chơi (giữa parent): đầu thú màu (Resources/Avatars) trên vòng vàng, tai / sừng nhô ra ngoài vòng
+    public static RectTransform Avatar(Transform parent, float size, Texture art)
+    {
+        var ring = Disc(parent, size, Gold);
+        ring.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -2);
+        Disc(ring.transform, size * 0.9f, Ink);
+        // ảnh 128px: mặt tròn ≈ 73% bề ngang, tâm mặt ở 43% từ đáy → đẩy ảnh lên 7% để mặt trùng tâm vòng
+        var ri = Rect(ring.transform, "art").At(0.5f, 0.5f, 0, size * 0.083f, size * 1.18f, size * 1.18f).gameObject.AddComponent<RawImage>();
+        ri.texture = art;
+        ri.raycastTarget = false;
+        return ring.rectTransform;
+    }
+
     public static RectTransform Badge(Transform parent, float size, Color c, Texture icon)
     {
-        Image Disc(Transform p, float s, Color col, float x = 0, float y = 0)
-        {
-            var img = Rect(p, "disc").At(0.5f, 0.5f, x, y, s, s).gameObject.AddComponent<Image>();
-            img.sprite = circle;
-            img.color = col;
-            img.raycastTarget = false;
-            return img;
-        }
         var ring = Disc(parent, size, Gold);
         ring.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -2);
         Disc(ring.transform, size * 0.89f, Color.Lerp(c, Ink, 0.25f));

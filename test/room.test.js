@@ -209,3 +209,13 @@ test('biểu cảm nhanh: chuyển cho mọi người đang kết nối, không 
   const limited = limiter();
   assert.deepEqual([1, 2, 3, 4].map(() => limited('emote')), [false, false, false, true]);
 });
+
+test('avatar: chỉ nhận đầu thú trong danh sách, icon nhân vật kiểu cũ bị bỏ', () => {
+  const { r } = makeRoom();
+  r.handle('a', 'create', { name: 'An', avatar: 'panda' });
+  r.handle('b', 'join', { name: 'Bình', avatar: 'assassin' });
+  assert.deepEqual(r.members.map((m) => m.avatar), ['panda', '']);
+  r.handle('b', 'setAvatar', { avatar: 'owl' });
+  r.handle('a', 'setAvatar', { avatar: '<b>x' });
+  assert.deepEqual(r.members.map((m) => m.avatar), ['', 'owl']);
+});

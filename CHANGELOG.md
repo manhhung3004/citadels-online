@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Thay đổi — hình đại diện đầu thú
+- Avatar người chơi không còn dùng icon nhân vật (dễ nhìn nhầm với nhân vật đang chơi): 24 đầu thú nhiều màu (Kenney Animal Pack Redux, CC0). Trang đầu: bấm avatar (nhãn "Đổi") để mở bảng chọn; phòng chờ: bấm avatar của mình để đổi, mọi người thấy ngay. Avatar cũ đã lưu được đổi ngẫu nhiên sang đầu thú.
+
 ### Thay đổi — phòng chờ 2 cột (phương án A người dùng duyệt từ mockup)
 - Trái: mã bàn to + Mời bạn · QR, danh sách ghế (Chủ phòng / Bot / Bạn, × mời ra) và ô "+ Thêm bot · còn k ghế". Phải: Luật chơi (nút gạt liền khối, nhãn thẳng cột) và Ai được vào (công tắc Riêng tư / Khoá bàn có giải thích, mật khẩu); nút Bắt đầu to ở góc dưới phải. Điện thoại: xếp chồng, ghế 2 cột, phần quyền vào bàn thu gọn 1 dòng.
 
