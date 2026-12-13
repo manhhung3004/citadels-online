@@ -4,7 +4,7 @@ Viết cho model / agent tiếp quản dự án. Đọc theo thứ tự: `CLAUDE
 
 ## 1. Trạng thái hiện tại
 
-- Nhánh làm việc: **`main-cloudflare`** (không dùng `main`). Commit mới nhất `dbecbd9`, đã push, cây làm việc sạch. Riêng `.claude/skills/systematic-debugging/find-polluter.sh` bị sửa từ trước, không rõ của ai → **đừng commit**.
+- Nhánh làm việc: **`main-cloudflare`** (không dùng `main`). Mọi thay đổi đã push (commit code cuối: `dbecbd9`, sau đó chỉ có tài liệu), cây làm việc sạch. Riêng `.claude/skills/systematic-debugging/find-polluter.sh` bị sửa từ trước, không rõ của ai → **đừng commit**.
 - Bản đang chạy: https://citadels-online.manhhung20033004.workers.dev/. Push `main-cloudflare` thì Cloudflare tự build và deploy, mất khoảng 2–4 phút.
 - Test: `npm test` → 63 test + 1.400 ván bot mô phỏng, tất cả pass.
 - Client là Unity 6 WebGL (`unity/`). Bản build đã commit ở `public/`, Node server và Cloudflare Worker đều dùng chung bản này.
