@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Sửa lỗi — trang đầu trên điện thoại xoay ngang và iPad
+- Khung trang đầu không còn tràn khỏi màn / bị nút Menu đè: cỡ giao diện tính thẳng từ màn hình thay vì đọc canvas (canvas chỉ cập nhật khi vẽ khung nên lần dựng đầu ra cỡ sai). iPad dọc dùng bố cục 2 cột; màn ngang thấp tự bỏ logo khi cần chỗ cho ô mật khẩu.
+
 ### Thay đổi — trang đầu 1 khung 2 cột (phương án B người dùng duyệt từ mockup)
 - Thay 2 khung rời bằng 1 khung chia đôi: trái logo, avatar lớn + tên, chọn avatar, Tạo bàn mới, mã bàn (+ mật khẩu khi cần); phải danh sách bàn. Điện thoại: xếp chồng. Bỏ ô địa chỉ server ở bản web (chỉ còn trong Editor).
 

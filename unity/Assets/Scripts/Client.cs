@@ -74,8 +74,11 @@ public class Client : MonoBehaviour
     // Thoại: viền xanh trên nhãn ghế / ô của mình khi người đó đang nói (bật / tắt mỗi khung hình, không vẽ lại)
     readonly List<(Outline o, string id)> speakers = new List<(Outline, string)>();
 
-    float W => ((RectTransform)canvas.transform).rect.width;
-    float H => ((RectTransform)canvas.transform).rect.height;
+    // Cỡ canvas tính thẳng từ màn + CanvasScaler (khớp 0,5) — rect của canvas chỉ đổi khi vẽ khung (web vẽ thưa lúc đứng yên)
+    // nên lần dựng đầu / ngay sau xoay máy đọc rect sẽ ra cỡ cũ
+    Vector2 size;
+    float W => size.x;
+    float H => size.y;
 
     // Màn nhỏ (điện thoại: cạnh ngắn < 560 px CSS): giao diện to ~1,6 lần (CanvasScaler 450×800 / 800×450 thay cho 1280×720)
     // để nút ≥ 40 px; màn dọc xếp lại: ô của mình lên trên, thanh lượt 2 cột, các nút phụ gom vào Menu
@@ -93,9 +96,11 @@ public class Client : MonoBehaviour
     {
         screen = new Vector2Int(Screen.width, Screen.height);
         Compact = Mathf.Min(Screen.width, Screen.height) / CitadelsDpr() < 560;
-        canvas.GetComponent<CanvasScaler>().referenceResolution = !Compact ? new Vector2(1280, 720) : Screen.height > Screen.width ? new Vector2(450, 800) : new Vector2(800, 450);
+        var r = !Compact ? new Vector2(1280, 720) : Screen.height > Screen.width ? new Vector2(450, 800) : new Vector2(800, 450);
+        canvas.GetComponent<CanvasScaler>().referenceResolution = r;
+        size = new Vector2(Screen.width, Screen.height) / Mathf.Sqrt(Screen.width / r.x * Screen.height / r.y);
         Table.Low = Compact && Screen.width > Screen.height;
-        refit = true; // CanvasScaler đổi tỉ lệ ở khung sau → vẽ lại khi W / H đã mới
+        refit = true; // vẽ lại theo cỡ mới
     }
 
     void Awake()
@@ -553,17 +558,20 @@ public class Client : MonoBehaviour
     // Tạo bàn mới, mã bàn (+ mật khẩu khi cần); phải: danh sách bàn. Màn dọc: xếp chồng. Ô địa chỉ server chỉ có trong Editor
     void Home()
     {
-        bool side = W > H;
+        bool side = W > H || W >= 700; // iPad dọc cũng đủ rộng cho 2 cột
         float pw = side ? Mathf.Min(820, W - 24) : W - 24, lw = side ? 290 : pw, pad = side ? 22 : 14, iw = lw - 2 * pad;
         float ab = Mathf.Min(30, (iw - 35) / 8); // cỡ hình đại diện nhỏ
         // cột hồ sơ: logo, (lời mời), avatar + tên, hàng avatar, [server], Tạo bàn, [mật khẩu], mã bàn
-        float need = pad * 2 + 46 + (invited != null ? 30 : 0) + 58 + ab + 10 + (Application.isEditor ? 54 : 0) + 58 + (needPass ? 54 : 0) + 44;
-        float ph = side ? Mathf.Clamp(need + 70, 440, H - 90) : H - 82, top = side ? ph : need;
-        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, side ? -20 : -35, pw, ph);
+        float need = pad * 2 + (invited != null ? 30 : 0) + 58 + ab + 10 + (Application.isEditor ? 54 : 0) + 58 + (needPass ? 54 : 0) + 44;
+        bool logo = !side || need + 56 <= H - 88; // điện thoại xoay ngang mà thêm ô mật khẩu: bỏ logo cho vừa
+        if (logo) need += 56;
+        // khung không cao quá màn, mép trên luôn nằm dưới thanh nút góc phải (Menu / Luật…)
+        float ph = side ? Mathf.Min(Mathf.Max(need + 70, 440, H * 0.55f), H - 88) : H - 82, top = side ? ph : need;
+        var p = Ui.Box(root, Ui.Panel).At(0.5f, 0.5f, 0, side ? Mathf.Min(-20, H / 2 - 76 - ph / 2) : -35, pw, ph);
         var left = Ui.Rect(p, "me").At(0, 1, 0, 0, lw, top);
         var col = Ui.Column(left, 10, (int)pad);
         col.GetComponent<VerticalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
-        Ui.Label(col, "Citadels", side ? 34 : 28, Ui.Gold, true, TextAnchor.MiddleLeft).Size(iw, 46);
+        if (logo) Ui.Label(col, "Citadels", side ? 34 : 28, Ui.Gold, true, TextAnchor.MiddleLeft).Size(iw, 46);
         if (invited != null)
             Ui.Label(col, T($"Bạn được mời vào bàn {invited} — nhập tên rồi bấm Vào", $"Invited to table {invited} — enter your name, then Join"), 13, Ui.GoldHi, false, TextAnchor.MiddleLeft).Size(iw, 30);
         // avatar lớn (đang chọn) + tên
