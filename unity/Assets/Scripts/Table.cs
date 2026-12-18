@@ -28,6 +28,11 @@ public class Table : MonoBehaviour
     // Soi công trình: rê chuột lên nhà → Hover (Client hiện tên); bấm / chạm (không kéo) → Picked(lá, chủ) — bấm chỗ trống: Picked(null)
     public JToken Hover { get; private set; }
     public int HoverOwner { get; private set; } = -1;
+    bool hoverDirty = true, hoverCacheValid, lastRayOverUi, lastRayIdle;
+    Vector3 lastRayPointer, lastRayCameraPosition;
+    Quaternion lastRayCameraRotation;
+    float lastRayAspect;
+    int lastRayWidth, lastRayHeight;
     public static System.Action<JToken, int> Picked;
     public static bool Low; // màn ngang thấp (điện thoại xoay ngang): hàng bài + thanh lượt chiếm nửa dưới → lùi xa, đẩy bàn lên
 
@@ -294,6 +299,7 @@ public class Table : MonoBehaviour
     // Vẽ lại theo trạng thái ván (null = chưa vào ván); chỉ dựng lại khu đất nào có thay đổi
     public void Sync(JObject g)
     {
+        hoverDirty = true;
         if (idle && g != null) yaw = 0; // vào ván: quay về nhìn từ chỗ mình ngồi
         DayNight.SetRound((int?)g?["round"] ?? 0);
         busyUntil = Time.unscaledTime + 1.5f;
@@ -538,14 +544,8 @@ public class Table : MonoBehaviour
         var es = EventSystem.current;
         bool overUi = es && (Input.touchCount > 0 ? es.IsPointerOverGameObject(Input.GetTouch(0).fingerId) : es.IsPointerOverGameObject());
         if (Input.GetMouseButtonDown(0)) { dragging = !overUi; lastX = Input.mousePosition.x; downPos = Input.mousePosition; }
-        Hover = null;
-        if (!overUi && !idle && Physics.Raycast(Cam.ScreenPointToRay(Input.mousePosition), out var hit, 100f) && hit.collider.GetComponent<DistrictTag>() is DistrictTag tag)
-        {
-            Hover = tag.card;
-            HoverOwner = tag.owner;
-        }
         // dragging = lúc chạm xuống không nằm trên giao diện: bấm nút trong hộp thoại (hộp đóng ngay) không "xuyên" xuống chọn nhà phía sau
-        if (Input.GetMouseButtonUp(0) && dragging && !overUi && !idle && (Input.mousePosition - downPos).sqrMagnitude < 100) Picked?.Invoke(Hover, HoverOwner);
+        bool clickRelease = Input.GetMouseButtonUp(0) && dragging && !overUi && !idle && (Input.mousePosition - downPos).sqrMagnitude < 100;
         if (!Input.GetMouseButton(0)) dragging = false;
         if (dragging) { yaw += (Input.mousePosition.x - lastX) * 0.3f; lastX = Input.mousePosition.x; homing = false; }
         else if (homing) { yaw = Mathf.Lerp(yaw, 0, Time.unscaledDeltaTime * 8); if (Mathf.Abs(yaw) < 0.1f) { yaw = 0; homing = false; } }
@@ -557,6 +557,42 @@ public class Table : MonoBehaviour
         var rot = Quaternion.Euler(0, yaw, 0);
         Cam.transform.position = rot * (Quaternion.Euler(40, 0, 0) * new Vector3(0, 0, -d)); // 40°: thấy mặt tiền nhà, không chỉ mái
         Cam.transform.LookAt(rot * new Vector3(0, 0, Low ? -4.2f : -2.6f)); // nhìn lệch về phía mình để khu đất của mình không bị hàng bài che
+        var pointer = Input.mousePosition;
+        bool cameraChanged = !hoverCacheValid || Cam.transform.position != lastRayCameraPosition ||
+            Cam.transform.rotation != lastRayCameraRotation || Cam.aspect != lastRayAspect ||
+            Screen.width != lastRayWidth || Screen.height != lastRayHeight;
+        bool pointerChanged = !hoverCacheValid || pointer != lastRayPointer;
+        bool contextChanged = !hoverCacheValid || overUi != lastRayOverUi || idle != lastRayIdle;
+        bool shouldRaycast = global::Hover.Touched
+            ? clickRelease
+            : hoverDirty || cameraChanged || pointerChanged || contextChanged;
+        if (shouldRaycast)
+        {
+            Hover = null;
+            HoverOwner = -1;
+            if (!overUi && !idle && Physics.Raycast(Cam.ScreenPointToRay(pointer), out var hit, 100f) &&
+                hit.collider.GetComponent<DistrictTag>() is DistrictTag tag)
+            {
+                Hover = tag.card;
+                HoverOwner = tag.owner;
+            }
+            hoverDirty = false;
+        }
+        else if (global::Hover.Touched)
+        {
+            Hover = null;
+            HoverOwner = -1;
+        }
+        hoverCacheValid = true;
+        lastRayPointer = pointer;
+        lastRayCameraPosition = Cam.transform.position;
+        lastRayCameraRotation = Cam.transform.rotation;
+        lastRayAspect = Cam.aspect;
+        lastRayWidth = Screen.width;
+        lastRayHeight = Screen.height;
+        lastRayOverUi = overUi;
+        lastRayIdle = idle;
+        if (clickRelease) Picked?.Invoke(Hover, HoverOwner);
         spinners.RemoveAll(t => !t);
         foreach (var t in spinners) t.Rotate(Time.deltaTime * 40, 0, 0, Space.Self);
         if (center) center.Rotate(0, Time.deltaTime * 18, 0); // tượng giữa bàn xoay chậm

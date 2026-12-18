@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Tối ưu — giảm cập nhật UI và raycast của bàn Unity
+- `Client.LateUpdate()` chỉ đổi trạng thái hiện/ẩn khi cần và chỉ cập nhật vị trí nhãn ghế khi lệch hơn 0,25 px; tránh làm Canvas dirty liên tục khi bàn đứng yên.
+- `Table.LateUpdate()` chỉ raycast lại khi con trỏ, camera, kích thước màn hình hoặc trạng thái UI thay đổi; trên thiết bị cảm ứng raycast khi nhả chạm để chọn công trình.
+- Build phát hành bằng `CitadelsBuild.Build()` (Disk Size + LTO): WASM Brotli **6.000.202 → 5.528.812 byte**, data Brotli **2.049.163 → 2.036.759 byte**; framework Brotli **74.965 → 74.983 byte**.
+
 ### Tính năng & giao diện — thanh nhân vật, bục avatar, bot khó, giờ lượt, khán giả
 - Sửa lỗi tràn tên lá bài dài trên dải màu (`Ui.Card` đặt `Truncate`, `minSize = 8`, chừa đồng xu 24px).
 - Bục vinh danh cuối ván (`Table.Podium`) dùng bảng chân dung đầu thú quay theo camera (`Ui.Avatar`) thay cho tượng đội mũ nhân vật cũ.

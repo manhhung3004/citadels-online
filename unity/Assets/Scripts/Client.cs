@@ -208,10 +208,12 @@ public class Client : MonoBehaviour
         {
             if (!label || pi >= table.Anchors.Count) continue;
             var s = table.Cam.WorldToScreenPoint(table.Anchors[pi]);
-            label.gameObject.SetActive(s.z > 0);
+            bool visible = s.z > 0;
+            if (label.gameObject.activeSelf != visible) label.gameObject.SetActive(visible);
             // canvas Overlay: position = pixel trên màn; chừa thanh trên và hàng bài + khu của mình ở dưới
             float hw = (label.rect.width * label.localScale.x / 2 + 6) * k; // nửa bề rộng nhãn (có huy hiệu thì rộng hơn) + lề: không bị cắt ở mép màn
-            label.position = new Vector3(Mathf.Clamp(s.x, hw, Screen.width - hw), Mathf.Clamp(s.y, (Portrait ? 240 : 200) * k, Screen.height - (Portrait ? 196 : 80) * k), 0);
+            var position = new Vector3(Mathf.Clamp(s.x, hw, Screen.width - hw), Mathf.Clamp(s.y, (Portrait ? 240 : 200) * k, Screen.height - (Portrait ? 196 : 80) * k), 0);
+            if ((label.position - position).sqrMagnitude > 0.0625f) label.position = position;
         }
         // Rê chuột lên nhà (máy tính, không có cảm ứng): hộp nhỏ ghi tên · giá · chủ, đi theo chuột
         var hv = Hover.Touched || game == null ? null : table.Hover;

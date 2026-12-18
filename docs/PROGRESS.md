@@ -1,12 +1,12 @@
 # Tiến độ dự án — Citadels Online
 
 > File bàn giao giữa các phiên làm việc. **Đọc file này đầu tiên khi tiếp tục.**
-> Cập nhật lần cuối: 2026-12-13 (mục 45). **Bàn giao cho model khác: đọc `docs/HANDOFF.md`** (trạng thái, việc tiếp, quy trình build / test / deploy, bẫy đã gặp).
+> Cập nhật lần cuối: 2026-12-18 (mục 47). **Bàn giao cho model khác: đọc `docs/HANDOFF.md`** (trạng thái, việc tiếp, quy trình build / test / deploy, bẫy đã gặp).
 
 ## Trạng thái nhanh
 
 - Game **chơi được trọn vẹn**: 2–8 người, bot (Thường/Khó), khán giả, tuỳ chọn giờ mỗi lượt, chat, thoại, biểu cảm, bộ nhân vật cổ điển + 2016 (đủ 27 nhân vật, công trình tím 2016), Luật rừng, link mời / QR, danh sách bàn, khoá bàn / mật khẩu, giữ bàn khi F5.
-- Client: Unity 6 WebGL (`unity/`, bản build ở `public/` — **lưu ý:** code C# mục 45 mới sửa nguồn, **chưa build lại** `public/` do môi trường Linux không có Unity Editor). Chạy thật trên Cloudflare: push nhánh **`main-cloudflare`** → tự deploy.
+- Client: Unity 6 WebGL (`unity/`, build Brotli phát hành ở `public/`; bản mới dùng Disk Size + LTO). Chạy thật trên Cloudflare: push nhánh **`main-cloudflare`** → tự deploy.
 - Test: `node --test test/*.test.js && node server/simulate.js` → 65 test + 1400 ván bot mô phỏng (50% bot Khó), **tất cả pass**. Test giao diện: `scripts/e2e/` (Edge headless).
 - Git: làm thẳng trên `main-cloudflare`; người dùng đã cho phép push sau khi test đạt. Thay đổi sau `v3.0.0` nằm trong `[Unreleased]` của `CHANGELOG.md`.
 
@@ -84,6 +84,7 @@ Sửa code server phải khởi động lại server; sửa client thì chỉ c�
 44. **Dọn file thừa** (2026-12-13) — gỡ 511 file hồ sơ Edge của voice-test bị commit nhầm (`scripts/voice-test/profile-A|B`, có cả Cookies; giờ `voice-test.mjs` để hồ sơ ở `os.tmpdir()`, `.gitignore` chặn đường cũ); bỏ 3 mảnh Kenney không dùng mà vẫn vào bản build (`hedge`, `rock-small`, `wall-rounded`); bỏ script soi 1 lần đã hết dùng (`AgentScripts/DayNightPreview.cs`, `MusicCheck.cs`, `Lineup.cs`). Thêm mảnh / script mới vào `Resources` hay `AgentScripts`: xoá khi thôi dùng (mọi thứ trong `Resources` đều vào bản build).
 45. **Sửa lỗi UI + thanh nhân vật + nhật ký + giờ lượt / bot khó / khán giả** (2026-12-13) — sửa `Ui.Card` tràn tên (`Truncate`, `minSize = 8`), `Table.Podium` dùng bảng avatar đầu thú WorldSpace quay theo camera; thêm `CastBar()` (1..`maxRank`, trạng thái bị loại / ám sát / trộm / bùa / lệnh bắt / thư đe doạ / quỹ thuế, lượt chọn ở pha draft; bấm để xem mô tả), hiển thị giá giảm + `why`/`whyEn` + nhãn mượn vàng trên `Hand()`, cửa sổ xem lại bài Gián điệp (`turn.spied`), lưu gộp & tô màu + lọc `Quan trọng` trong Nhật ký. Server + client thêm tuỳ chọn `turnTime` (45s/90s/3m/0), `botDifficulty` (`normal`/`hard`), và chế độ khán giả (`spectate: true`, nút `Xem` ở `RoomList`). 65 test + 1400 ván pass. **Chưa build WebGL** vì môi trường hiện tại không có Unity Editor.
 46. **Build WebGL Unity + deploy Cloudflare** (2026-12-13) — sửa lỗi compile `Client.cs` (biến `wl` trùng tên scope trong hàm `Hand` → `wlabel`). Build WebGL bằng Unity 6000.3.30f1 (`CitadelsBuild.BuildFast`, không LTO, ~7.8MB, Brotli) thành công trên Linux batch mode. `public/Build/` có `public.data.br`, `public.framework.js.br`, `public.loader.js`, `public.wasm.br`. Commit `0efd448`, push `main-cloudflare` → Cloudflare tự deploy. Kiểm tra: trang chủ load OK, `cards.json` JSON hợp lệ, tất cả file build (.wasm.br/.data.br/.framework.js.br) truy cập được (không có 404). Test: 65/65 pass + 1.400 ván bot pass. **Việc tiếp:** người dùng chơi thử thật trên `https://citadels-online.manhhung20033004.workers.dev/`, nhất là điện thoại thật (iOS Safari / Android Chrome), chụm 2 ngón bàn 3D, thoại WebRTC, vị trí ghế 6–8 người.
+47. **Tối ưu UI Unity và build WebGL release** (2026-12-18) — nhãn ghế không ghi lại vị trí khi lệch ≤0,25 px; trạng thái active chỉ đổi khi cần. `Table.LateUpdate()` cache raycast chuột theo pointer/camera/context, trên cảm ứng chỉ raycast lúc nhả chạm; `Sync()` đánh dấu hover cần cập nhật. Unity 6000.3.30f1 recompile thành công, Play Mode chạy tới pha draft và raycast thử vào công trình mẫu thành công. Build `CitadelsBuild.Build()` (Disk Size + LTO) thành công: `.wasm.br` 6.000.202 → 5.528.812 byte, `.data.br` 2.049.163 → 2.036.759 byte; 65 test + 1.400 mô phỏng pass. Local server gửi Brotli và MIME WASM đúng. Browser tích hợp không hỗ trợ WebGL nên chưa chạy được E2E trình duyệt.
 
 
 ## Điểm cần nhớ khi sửa code

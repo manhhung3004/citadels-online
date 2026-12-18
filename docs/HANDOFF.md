@@ -1,13 +1,14 @@
-# Bàn giao — Citadels Online (2026-12-13)
+# Bàn giao — Citadels Online (2026-12-18)
 
 Viết cho model / agent tiếp quản dự án. Đọc theo thứ tự: `CLAUDE.md` (kiến trúc, lệnh, quy ước) → file này → `docs/PROGRESS.md` (lịch sử chi tiết, mục 33–44 là phiên gần nhất) → `unity/README.md` (thao tác Unity).
 
 ## 1. Trạng thái hiện tại
 
-- Nhánh làm việc: **`main-cloudflare`** (không dùng `main`). Mọi thay đổi đã push (commit code cuối: `dbecbd9`, sau đó chỉ có tài liệu), cây làm việc sạch. Riêng `.claude/skills/systematic-debugging/find-polluter.sh` bị sửa từ trước, không rõ của ai → **đừng commit**.
+- Nhánh làm việc: **`main-cloudflare`** (không dùng `main`). Các thay đổi đã được test và push; giữ `optimize.md` đồng bộ với các mục đã hoàn tất.
 - Bản đang chạy: https://citadels-online.manhhung20033004.workers.dev/. Push `main-cloudflare` thì Cloudflare tự build và deploy, mất khoảng 2–4 phút.
 - Test: `node --test test/*.test.js && node server/simulate.js` → 65 test + 1.400 ván bot mô phỏng, tất cả pass.
-- Client là Unity 6 WebGL (`unity/`). **Lưu ý:** các sửa đổi mới ở `unity/Assets/Scripts/{Ui,Table,RoomList,Client}.cs` chưa được build lại ra `public/` (cần mở Unity Editor trên Windows để recompile + `CitadelsBuild.BuildFast()`).
+- Client là Unity 6 WebGL (`unity/`), build release hiện ở `public/Build/` dùng Brotli + Disk Size LTO. Bản mới: `public.wasm.br` 5.528.812 byte, `public.data.br` 2.036.759 byte.
+- OPT-1.1 (nhãn ghế/raycast) và OPT-5.2 (build release LTO) đã xong. Unity recompile và Play Mode pass; raycast tới công trình mẫu hoạt động. Local Brotli response có `Content-Encoding: br`, WASM có `Content-Type: application/wasm`. Browser tích hợp hiện không hỗ trợ WebGL nên chưa có E2E trình duyệt.
 - Đã làm xong (chi tiết ở PROGRESS):
   - 6 công trình tím 2016; ngày–đêm, nhạc, âm thanh; thoại WebRTC; biểu cảm nhanh;
   - link mời + QR; danh sách bàn; giữ bàn khi F5; khoá bàn / mật khẩu / bàn riêng tư;
@@ -19,9 +20,9 @@ Viết cho model / agent tiếp quản dự án. Đọc theo thứ tự: `CLAUDE
 
 | # | Việc | Ghi chú |
 |---|---|---|
-| 1 | Biên dịch & build lại Unity WebGL ra `public/` rồi test Play Mode + e2e | Do môi trường Linux vừa sửa code chưa có Unity Editor; cần chép `Scripts/*.cs` sang `D:\Unity\citadels-build\unity\Assets\Scripts`, chạy `script recompile` + soi `CastBar` / `Podium` / `Lobby` / `Hand` |
+| 1 | Tiếp tục danh sách trong `optimize.md` (bắt đầu OPT-1.3) | Tối ưu Outline/Shadow; giữ nguyên thẩm mỹ và đo lại build |
 | 2 | Chưa soi màn phòng chờ của người **không phải** chủ phòng & khán giả | Code đã có: nút gạt chỉ để xem, dòng "Chờ chủ phòng bắt đầu…" / "Đang xem phòng chờ…" |
-| 3 | Chưa thử trên thiết bị thật, nhất là Safari iOS | Mới thử bằng Edge giả lập (CDP) |
+| 3 | Chưa thử trên thiết bị thật, nhất là Safari iOS | Cần người dùng thử trên iPhone (Safari) và Android (Chrome) |
 | 4 | Câu hỏi luật đang treo: Kho vũ khí có được phá công trình trong thành phố đã hoàn thành không | Dòng `armoryOk` trong `server/game.js`. **Hỏi người dùng**, đừng tự quyết |
 | 5 | Tính năng nâng cao: chọn mục tiêu trực tiếp trên bàn 3D, bảng xếp hạng, gợi ý cho người mới | Chỉ làm khi người dùng chọn |
 
@@ -49,7 +50,7 @@ Viết cho model / agent tiếp quản dự án. Đọc theo thứ tự: `CLAUDE
 5. **Build WebGL** (khoảng 5 phút):
    ```bash
    "$U" command --project-path $P editor.playmode stop
-   "$U" command --project-path $P script eval "CitadelsBuild.BuildFast(); return 1;" --detach --timeout 120
+   "$U" command --project-path $P script eval "CitadelsBuild.Build(); return 1;" --detach --timeout 120
    ```
    Cách biết build xong: chạy nền một vòng lặp chờ `D:/Unity/citadels-build/public/Build/public.wasm.br` mới hơn 5 phút **và** không còn tiến trình `bee_backend` / `clang` (`tasklist`). Sau đó chạy trong PowerShell:
    ```powershell
