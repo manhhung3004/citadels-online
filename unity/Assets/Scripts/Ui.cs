@@ -65,7 +65,7 @@ public static class Ui
 
     // Lớp tối dần ra mép màn hình (vẽ dưới cùng) cho cảnh có chiều sâu
     static Texture2D vignette;
-    public static void Vignette(Transform parent)
+    public static RectTransform Vignette(Transform parent)
     {
         if (!vignette)
         {
@@ -84,6 +84,7 @@ public static class Ui
         var img = Rect(parent, "vignette").Fill().gameObject.AddComponent<RawImage>();
         img.texture = vignette;
         img.raycastTarget = false;
+        return img.rectTransform;
     }
 
     // Neo + tâm xoay cùng 1 điểm (0..1), pos tính từ điểm neo
