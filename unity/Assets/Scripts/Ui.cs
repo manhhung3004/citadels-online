@@ -12,7 +12,7 @@ public static class Ui
         Danger = Hex("#c4402f"), Wood = Hex("#6b4a2b"), Panel = new Color(0.09f, 0.07f, 0.06f, 0.92f), FieldBg = new Color(1, 1, 1, 0.1f);
 
     public static Font Font, Bold;
-    static Sprite round, circle;
+    static Sprite round, circle, panel, shadow3, shadow4;
 
     public static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
 
@@ -28,7 +28,11 @@ public static class Ui
         Bold = Resources.Load<Font>("Fonts/BeVietnamPro-Bold");
         if (!Font) Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         if (!Bold) Bold = Font;
-        round = RoundSprite(32, 12);
+        var boxSprites = BoxSprites();
+        round = boxSprites[0];
+        panel = boxSprites[1];
+        shadow3 = boxSprites[2];
+        shadow4 = boxSprites[3];
         circle = RoundSprite(64, 32);
     }
 
@@ -56,11 +60,33 @@ public static class Ui
     {
         var r = Rect(parent, "box");
         var img = r.gameObject.AddComponent<Image>();
-        img.sprite = round;
+        bool framed = c == Panel;
+        img.sprite = framed ? panel : round;
         img.type = Image.Type.Sliced;
-        img.color = c;
-        if (c == Panel) r.gameObject.AddComponent<Outline>().effectColor = new Color(Gold.r, Gold.g, Gold.b, 0.3f); // viền vàng mảnh cho khung
+        img.color = framed ? Color.white : c;
         return r;
+    }
+
+    public static Image Surface(RectTransform box)
+    {
+        var surface = box.Find("surface");
+        return surface ? surface.GetComponent<Image>() : box.GetComponent<Image>();
+    }
+
+    public static void DropShadow(RectTransform box, float distance)
+    {
+        var hitTarget = box.GetComponent<Image>();
+        var surface = Rect(box, "surface").Fill();
+        var image = surface.gameObject.AddComponent<Image>();
+        image.sprite = distance <= -3.5f ? shadow4 : shadow3;
+        image.type = Image.Type.Sliced;
+        image.color = hitTarget.sprite == panel ? Panel : hitTarget.color;
+        image.raycastTarget = false;
+        surface.offsetMin = new Vector2(0, -4);
+        surface.offsetMax = Vector2.zero;
+        hitTarget.sprite = round;
+        hitTarget.type = Image.Type.Simple;
+        hitTarget.color = Color.clear;
     }
 
     // Lớp tối dần ra mép màn hình (vẽ dưới cùng) cho cảnh có chiều sâu
@@ -133,9 +159,9 @@ public static class Ui
     public static Button Btn(Transform parent, string s, Action click, Color? bg = null, Color? fg = null, int size = 17)
     {
         var r = Box(parent, bg ?? Gold);
-        r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -3);
+        DropShadow(r, -3);
         var b = r.gameObject.AddComponent<Button>();
-        b.targetGraphic = r.GetComponent<Image>();
+        b.targetGraphic = Surface(r);
         b.onClick.AddListener(() => { Sfx.Play("click"); Music.Play(); click(); }); // nhạc nền chỉ phát được sau cú bấm đầu tiên
         Label(r, s, size, fg ?? Ink, true).rectTransform.Fill(8, 2, 8, 2);
         return b;
@@ -223,11 +249,11 @@ public static class Ui
     public static RectTransform Card(Transform parent, string name, int num, string color, string desc, Action click, Texture art = null, Color? badge = null)
     {
         var r = Box(parent, Parch);
-        r.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -4);
+        DropShadow(r, -4);
         if (click != null)
         {
             var b = r.gameObject.AddComponent<Button>();
-            b.targetGraphic = r.GetComponent<Image>();
+            b.targetGraphic = Surface(r);
             b.onClick.AddListener(() => click());
         }
         var band = Box(r, District(color));
@@ -269,7 +295,6 @@ public static class Ui
         var ci = coin.gameObject.AddComponent<Image>();
         ci.sprite = circle;
         ci.color = Gold;
-        coin.gameObject.AddComponent<Shadow>();
         Label(coin, num.ToString(), 17, Ink, true);
         return r;
     }
@@ -343,7 +368,7 @@ public static class Ui
     // Đánh dấu lá đang được chọn: viền vàng dày + nhô lên
     public static void Selected(RectTransform card)
     {
-        var o = card.gameObject.AddComponent<Outline>();
+        var o = Surface(card).gameObject.AddComponent<Outline>();
         o.effectColor = GoldHi;
         o.effectDistance = new Vector2(4, -4);
         card.localScale = Vector3.one * 1.06f;
@@ -364,5 +389,67 @@ public static class Ui
         tex.SetPixels32(px);
         tex.Apply();
         return Sprite.Create(tex, new UnityEngine.Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+    }
+
+    static Sprite[] BoxSprites()
+    {
+        const int size = 32, radius = 12, extent = 4, gutter = 1;
+        int tile = size + gutter * 2;
+        var tex = new Texture2D(tile * 4, size + extent + gutter * 2, TextureFormat.RGBA32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+        };
+        tex.SetPixels32(gutter, gutter + extent, size, size, RoundedPixels(size, radius, Color.white, Color.white));
+        Color edge = Color.Lerp(Panel, new Color(Gold.r, Gold.g, Gold.b, Panel.a), 0.25f);
+        tex.SetPixels32(tile + gutter, gutter + extent, size, size, RoundedPixels(size, radius, Panel, edge));
+        tex.SetPixels32(tile * 2 + gutter, gutter, size, size + extent, ShadowedPixels(size, radius, extent, 3));
+        tex.SetPixels32(tile * 3 + gutter, gutter, size, size + extent, ShadowedPixels(size, radius, extent, 4));
+        tex.Apply();
+        return new[]
+        {
+            Sprite.Create(tex, new UnityEngine.Rect(gutter, gutter + extent, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius)),
+            Sprite.Create(tex, new UnityEngine.Rect(tile + gutter, gutter + extent, size, size), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius)),
+            Sprite.Create(tex, new UnityEngine.Rect(tile * 2 + gutter, gutter, size, size + extent), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, new Vector4(radius, radius + extent, radius, radius)),
+            Sprite.Create(tex, new UnityEngine.Rect(tile * 3 + gutter, gutter, size, size + extent), new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, new Vector4(radius, radius + extent, radius, radius)),
+        };
+    }
+
+    static Color32[] RoundedPixels(int size, int radius, Color fill, Color edge)
+    {
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = RoundedDistance(x + 0.5f, y + 0.5f, size, size, radius);
+                float coverage = Mathf.Clamp01(0.5f - d);
+                Color c = d > -1.5f ? edge : fill;
+                c.a *= coverage;
+                pixels[y * size + x] = c;
+            }
+        return pixels;
+    }
+
+    static Color32[] ShadowedPixels(int size, int radius, int extent, int distance)
+    {
+        var pixels = new Color32[size * (size + extent)];
+        for (int y = 0; y < size + extent; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float fill = Mathf.Clamp01(0.5f - RoundedDistance(x + 0.5f, y + 0.5f - extent, size, size, radius));
+                float shadow = 0.5f * Mathf.Clamp01(0.5f - RoundedDistance(x + 0.5f, y + 0.5f - (extent - distance), size, size, radius));
+                float alpha = fill + shadow * (1 - fill);
+                byte channel = (byte)(alpha > 0 ? 255 * fill / alpha : 0);
+                pixels[y * size + x] = new Color32(channel, channel, channel, (byte)(255 * alpha));
+            }
+        return pixels;
+    }
+
+    static float RoundedDistance(float x, float y, float width, float height, float radius)
+    {
+        float qx = Mathf.Abs(x - width / 2) - (width / 2 - radius);
+        float qy = Mathf.Abs(y - height / 2) - (height / 2 - radius);
+        float outside = new Vector2(Mathf.Max(qx, 0), Mathf.Max(qy, 0)).magnitude;
+        return outside + Mathf.Min(Mathf.Max(qx, qy), 0) - radius;
     }
 }

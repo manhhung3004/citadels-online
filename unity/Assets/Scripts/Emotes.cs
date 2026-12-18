@@ -64,10 +64,10 @@ public class Emotes : MonoBehaviour
         tail.localRotation = Quaternion.Euler(0, 0, 45);
         tail.gameObject.AddComponent<Image>().color = color;
         var box = Ui.Box(r, Ui.Parch).Fill();
-        var o = box.gameObject.AddComponent<Outline>();
+        Ui.DropShadow(box, -3);
+        var o = Ui.Surface(box).gameObject.AddComponent<Outline>();
         o.effectColor = color;
         o.effectDistance = new Vector2(2, -2);
-        box.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(0, -3);
         var t = Ui.Label(box, text, 18, Ui.Ink, true);
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         r.sizeDelta = new Vector2(Mathf.Max(56, t.preferredWidth + 28), 40);

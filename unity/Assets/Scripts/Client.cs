@@ -1095,7 +1095,7 @@ public class Client : MonoBehaviour
             var chip = Ui.Box(row, bg).Size(cw, ch);
             if (isCur)
             {
-                var ol = chip.gameObject.AddComponent<Outline>();
+                var ol = Ui.Surface(chip).gameObject.AddComponent<Outline>();
                 ol.effectColor = Ui.GoldHi;
                 ol.effectDistance = new Vector2(1.5f, -1.5f);
             }
@@ -1116,7 +1116,7 @@ public class Client : MonoBehaviour
                 Ui.Label(chip, tag, 10, tc, true, TextAnchor.LowerRight).rectTransform.Fill(0, 1, 2, 0);
             }
             var btn = chip.gameObject.AddComponent<Button>();
-            btn.targetGraphic = chip.GetComponent<Image>();
+            btn.targetGraphic = Ui.Surface(chip);
             btn.onClick.AddListener(() =>
             {
                 Sfx.Play("click");
@@ -1173,7 +1173,7 @@ public class Client : MonoBehaviour
 
     void Speaker(RectTransform box, string sid)
     {
-        var o = box.gameObject.AddComponent<Outline>();
+        var o = Ui.Surface(box).gameObject.AddComponent<Outline>();
         o.effectColor = new Color(0.4f, 1f, 0.55f, 0.95f);
         o.effectDistance = new Vector2(3, -3);
         o.enabled = false;
@@ -1192,7 +1192,7 @@ public class Client : MonoBehaviour
         Speaker(r, (string)p["id"]);
         if (acting)
         {
-            var o = r.gameObject.AddComponent<Outline>();
+            var o = Ui.Surface(r).gameObject.AddComponent<Outline>();
             o.effectColor = Ui.GoldHi;
             o.effectDistance = new Vector2(2, -2);
             r.localScale = Vector3.one * 1.06f;

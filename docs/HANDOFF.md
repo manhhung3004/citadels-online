@@ -7,8 +7,8 @@ Viết cho model / agent tiếp quản dự án. Đọc theo thứ tự: `CLAUDE
 - Nhánh làm việc: **`main-cloudflare`** (không dùng `main`). Các thay đổi đã được test và push; giữ `optimize.md` đồng bộ với các mục đã hoàn tất.
 - Bản đang chạy: https://citadels-online.manhhung20033004.workers.dev/. Push `main-cloudflare` thì Cloudflare tự build và deploy, mất khoảng 2–4 phút.
 - Test: `node --test test/*.test.js && node server/simulate.js` → 65 test + 1.400 ván bot mô phỏng, tất cả pass.
-- Client là Unity 6 WebGL (`unity/`), build release hiện ở `public/Build/` dùng Brotli + Disk Size LTO. Bản mới: `public.wasm.br` 5.528.812 byte, `public.data.br` 2.036.759 byte.
-- OPT-1.1 (nhãn ghế/raycast) và OPT-5.2 (build release LTO) đã xong. Unity recompile và Play Mode pass; raycast tới công trình mẫu hoạt động. Local Brotli response có `Content-Encoding: br`, WASM có `Content-Type: application/wasm`. Browser tích hợp hiện không hỗ trợ WebGL nên chưa có E2E trình duyệt.
+- Client là Unity 6 WebGL (`unity/`), build release hiện ở `public/Build/` dùng Brotli + Disk Size LTO. Bản mới: `public.wasm.br` 5.532.453 byte, `public.data.br` 2.039.124 byte.
+- OPT-1.1 (nhãn ghế/raycast), OPT-1.3 (uGUI Outline/Shadow) và OPT-5.2 (build release LTO) đã xong. Unity recompile / Play Mode pass; raycast tới công trình mẫu hoạt động; OPT-1.3 giảm `Outline` + `Shadow` trong mẫu Play Mode từ 69 xuống 33. Local Brotli response có `Content-Encoding: br`, WASM có `Content-Type: application/wasm`. Browser tích hợp không hỗ trợ WebGL nên chưa có E2E trình duyệt.
 - Đã làm xong (chi tiết ở PROGRESS):
   - 6 công trình tím 2016; ngày–đêm, nhạc, âm thanh; thoại WebRTC; biểu cảm nhanh;
   - link mời + QR; danh sách bàn; giữ bàn khi F5; khoá bàn / mật khẩu / bàn riêng tư;
@@ -20,7 +20,7 @@ Viết cho model / agent tiếp quản dự án. Đọc theo thứ tự: `CLAUDE
 
 | # | Việc | Ghi chú |
 |---|---|---|
-| 1 | Tiếp tục danh sách trong `optimize.md` (bắt đầu OPT-1.3) | Tối ưu Outline/Shadow; giữ nguyên thẩm mỹ và đo lại build |
+| 1 | Tiếp tục danh sách trong `optimize.md` (bắt đầu OPT-2.1) | OPT-1.3 đã xong; build Brotli mới tăng khoảng 6 KB tổng |
 | 2 | Chưa soi màn phòng chờ của người **không phải** chủ phòng & khán giả | Code đã có: nút gạt chỉ để xem, dòng "Chờ chủ phòng bắt đầu…" / "Đang xem phòng chờ…" |
 | 3 | Chưa thử trên thiết bị thật, nhất là Safari iOS | Cần người dùng thử trên iPhone (Safari) và Android (Chrome) |
 | 4 | Câu hỏi luật đang treo: Kho vũ khí có được phá công trình trong thành phố đã hoàn thành không | Dòng `armoryOk` trong `server/game.js`. **Hỏi người dùng**, đừng tự quyết |

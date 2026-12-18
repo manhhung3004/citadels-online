@@ -22,22 +22,6 @@ Tài liệu giao việc cho các agent tối ưu hiệu năng, trải nghiệm (
 
 ---
 
-## Phase 1 — Hiệu năng uGUI & Chống dirty mỗi frame (Ưu tiên cao, rủi ro thấp)
-
-### [OPT-1.3] Giảm vertex thừa & overdraw từ `Outline`, `Shadow`, `CanvasGroup`
-- **File:** `unity/Assets/Scripts/Ui.cs`, `unity/Assets/Scripts/Client.cs`, `unity/Assets/Scripts/Emotes.cs`
-- **Vấn đề hiện tại:**
-  - `Ui.Box` gắn `Outline` (nhân 5× mesh) cho mọi `Ui.Panel` (`Ui.cs:62`).
-  - `Ui.Btn` gắn `Shadow` (nhân 2× mesh) cho **mọi** nút (`Ui.cs:135`).
-  - `Ui.Card` gắn `Shadow` trên nền lá, `coin`, `Badge` và `icon` (`Ui.cs:225, 271, 329, 337`).
-  - `Client.Speaker` gắn thêm `Outline` vào `Seat` và `Dock` (`Client.cs:1155`).
-  - `Seat` và `Hand` dùng `CanvasGroup` (`alpha < 1`) để làm mờ (`Client.cs:1179, 1294`).
-- **Việc cần làm:**
-  1. Trong `Ui.Init()`: sinh thêm 1 sprite 9-slice có sẵn viền vàng mảnh / đổ bóng nhẹ trong texture (ví dụ `panelSprite` / `btnSprite`), thay thế component `Outline` ở `Ui.Box(..., Ui.Panel)` và `Shadow` ở `Ui.Btn` / `Ui.Card` bằng sprite 1 quad duy nhất.
-  2. Giữ lại `Outline` cho các trạng thái đặc biệt cần bật/tắt động (`Ui.Selected`, `Speaker`, `Seat` đang tới lượt) hoặc thay `Speaker` bằng một khung viền `Image` có sẵn alpha 0/1 để tránh 5× vertex.
-  3. Với `Seat` không tới lượt và lá bài không xây được ở `Hand()`: ưu tiên giảm màu trực tiếp (hoặc tắt tương tác/tối màu nền) nếu không cần hiệu ứng mờ xuyên thấu đồng loạt của `CanvasGroup`, hoặc giữ `CanvasGroup` chỉ ở chỗ thực sự cần fade.
-- **Nghiệm thu:** Giao diện giữ nguyên thẩm mỹ (viền vàng mảnh của panel, cảm giác nổi của nút & lá bài), giảm tối thiểu ~50% số lượng UI `Outline`/`Shadow` components trên scene.
-
 ---
 
 ## Phase 2 — Tách `Client.Render()` theo vùng (tránh `Destroy(root)` toàn màn hình)
