@@ -88,6 +88,7 @@ public class Client : MonoBehaviour
     bool emotePick;
     // Bàn có mật khẩu: mã bàn đang định vào + mật khẩu gửi kèm "join"; needPass = hiện ô mật khẩu ở trang đầu
     string joinCode, joinPass = "";
+    string draftCode = "", draftPass = "", draftLobbyPass = "";
     bool needPass, joinSpectate;
     int payCard; // lá đang chọn cách trả (Giàn giáo / Nghĩa trang / Hang trộm)
     // Link mời: mã phòng đọc từ ?room= lúc mở trang (đọc 1 lần rồi xoá khỏi thanh địa chỉ); khung mời trong phòng chờ + mã QR
@@ -98,7 +99,8 @@ public class Client : MonoBehaviour
     readonly Dictionary<string, RectTransform> memberRows = new Dictionary<string, RectTransform>();
     static readonly Vector3[] corners = new Vector3[4];
     // Thoại: viền xanh trên nhãn ghế / ô của mình khi người đó đang nói (bật / tắt mỗi khung hình, không vẽ lại)
-    readonly List<(Outline o, string id)> speakers = new List<(Outline, string)>();
+    readonly List<(Outline o, string id, bool speaking)> speakers = new List<(Outline, string, bool)>();
+    RectTransform vignette;
 
     // Cỡ canvas tính thẳng từ màn + CanvasScaler (khớp 0,5) — rect của canvas chỉ đổi khi vẽ khung (web vẽ thưa lúc đứng yên)
     // nên lần dựng đầu / ngay sau xoay máy đọc rect sẽ ra cỡ cũ
@@ -137,6 +139,8 @@ public class Client : MonoBehaviour
         Table.Picked = (card, owner) => { inspect = card; inspectOwner = owner; Render(); }; // bấm chỗ trống: đóng
         canvas = Ui.MakeCanvas();
         Anim.Hud = canvas;
+        vignette = Ui.Vignette(canvas.transform);
+        vignette.SetAsFirstSibling();
         Fit();
         nick = PlayerPrefs.GetString("citadels-name", "");
         id = PlayerPrefs.GetString("citadels-id", "");
@@ -174,8 +178,11 @@ public class Client : MonoBehaviour
         if (clock)
         {
             int left = Mathf.Max(0, Mathf.CeilToInt(deadline - now));
-            clock.text = $"{left}s";
-            clock.color = left <= 10 ? Ui.Hex("#ff6b5a") : Ui.GoldHi;
+            if (left != lastTick)
+            {
+                clock.text = $"{left}s";
+                clock.color = left <= 10 ? Ui.Hex("#ff6b5a") : Ui.GoldHi;
+            }
             // đồng hồ chỉ có khi tới mình (xem TopBar): 10 giây cuối tích tắc mỗi giây
             if (left > 0 && left <= 10 && left != lastTick) Sfx.Play("tick");
             lastTick = left;
@@ -186,7 +193,17 @@ public class Client : MonoBehaviour
     void LateUpdate()
     {
         float k = canvas.scaleFactor;
-        foreach (var (o, sid) in speakers) if (o) o.enabled = Voice.On && Voice.IsSpeaking(sid);
+        for (int i = 0; i < speakers.Count; i++)
+        {
+            var (o, sid, oldSpeaking) = speakers[i];
+            if (!o) continue;
+            bool speaking = Voice.On && Voice.IsSpeaking(sid);
+            if (speaking != oldSpeaking)
+            {
+                o.enabled = speaking;
+                speakers[i] = (o, sid, speaking);
+            }
+        }
         foreach (var (label, pi) in seats)
         {
             if (!label || pi >= table.Anchors.Count) continue;
@@ -409,7 +426,6 @@ public class Client : MonoBehaviour
             speakers.Clear();
             popNow = barNow = null;
             root = Ui.Rect(canvas.transform, "screen").Fill();
-            Ui.Vignette(root);
             if (room == null) Home();
             else if (roomInfo == null) Ui.Label(root, T("Đang kết nối…", "Connecting…"), 22, Ui.Cream);
             else if (game == null) Lobby();
@@ -571,7 +587,7 @@ public class Client : MonoBehaviour
             g.GetComponent<GridLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
             foreach (var c in city) Ui.Card(g, Name(c), (int?)c["cost"] ?? 0, (string)c["color"], Desc(c), null, ArtOf(c), TintOf(c));
         }
-        if (sheet == "log" || sheet == "chat") { Canvas.ForceUpdateCanvases(); sr.verticalNormalizedPosition = 0; } // xem tin mới nhất ở đáy
+        if (sheet == "log" || sheet == "chat") { LayoutRebuilder.ForceRebuildLayoutImmediate(sr.content); sr.verticalNormalizedPosition = 0; } // xem tin mới nhất ở đáy
     }
 
     // Luật chơi tóm tắt + nhân vật (của ván đang chơi, hoặc cả 27) + công trình tím
@@ -711,11 +727,13 @@ public class Client : MonoBehaviour
         InputField passIn = null;
         if (needPass)
         {
-            passIn = Ui.TextInput(col, T("Mật khẩu bàn", "Table password"), "").Size(iw, 44);
+            passIn = Ui.TextInput(col, T("Mật khẩu bàn", "Table password"), draftPass).Size(iw, 44);
             passIn.contentType = InputField.ContentType.Password;
+            passIn.onValueChanged.AddListener(v => draftPass = v);
         }
         var row = Ui.Row(col, 8).Size(iw, 44);
-        var codeIn = Ui.TextInput(row, T("Mã bàn…", "Table code…"), invited ?? joinCode ?? "").Size(iw - 84, 44);
+        var codeIn = Ui.TextInput(row, T("Mã bàn…", "Table code…"), invited ?? (draftCode.Length > 0 ? draftCode : joinCode) ?? "").Size(iw - 84, 44);
+        codeIn.onValueChanged.AddListener(v => draftCode = v);
         Ui.Btn(row, T("Vào", "Join"), () =>
         {
             var code = codeIn.text.Trim().ToUpperInvariant();
@@ -815,7 +833,7 @@ public class Client : MonoBehaviour
             StartBar(col, host, iw, inSeats);
         }
         // giữ chỗ đang cuộn khi vẽ lại (bấm tuỳ chọn → state mới → dựng lại cả màn)
-        Canvas.ForceUpdateCanvases();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(sr.content);
         sr.content.anchoredPosition = new Vector2(0, lobbyScroll);
         sr.onValueChanged.AddListener(_ => lobbyScroll = sr.content.anchoredPosition.y);
         if (inviteOpen) InvitePanel();
@@ -907,8 +925,9 @@ public class Client : MonoBehaviour
             }
             else
             {
-                var pin = Ui.TextInput(pr, T("Mật khẩu (để trống = không)", "Password (blank = none)"), "").Size(w - 78, 36);
-                Ui.Btn(pr, T("Đặt", "Set"), () => { var pw = pin.text.Trim(); if (pw != "") Emit("setOption", new JObject { ["password"] = pw }); }, Ui.FieldBg, Ui.Cream, 13).Size(70, 34);
+                var pin = Ui.TextInput(pr, T("Mật khẩu (để trống = không)", "Password (blank = none)"), draftLobbyPass).Size(w - 78, 36);
+                pin.onValueChanged.AddListener(v => draftLobbyPass = v);
+                Ui.Btn(pr, T("Đặt", "Set"), () => { var pw = pin.text.Trim(); if (pw != "") { draftLobbyPass = ""; Emit("setOption", new JObject { ["password"] = pw }); } }, Ui.FieldBg, Ui.Cream, 13).Size(70, 34);
             }
         }
         else if (hasPass) Ui.Label(col, T("Bàn có mật khẩu", "Password-protected table"), 14, Ui.Muted, false, TextAnchor.MiddleLeft).Size(w, 30);
@@ -1156,7 +1175,7 @@ public class Client : MonoBehaviour
         o.effectColor = new Color(0.4f, 1f, 0.55f, 0.95f);
         o.effectDistance = new Vector2(3, -3);
         o.enabled = false;
-        speakers.Add((o, sid));
+        speakers.Add((o, sid, false));
     }
 
     // Nhãn ghế người khác (ngoài mép bàn): nhỏ, mờ; tới lượt người đó thì sáng, to hơn, viền vàng. Bấm: xem thành phố
@@ -1725,6 +1744,7 @@ public class Client : MonoBehaviour
         var right = Ui.Bar(root).At(1, 1, -12, -12, 0, Compact ? 52 : 44);
         // Đồng hồ đếm giờ chỉ hiện khi tới mình (chọn nhân vật / hành động) — lượt người khác không để ô trống
         clock = deadline > 0 && game != null && (int?)game["actor"] == (int?)game["me"] ? Ui.Label(right, "", Compact ? 18 : 16, Ui.GoldHi, true).Size(50, bh) : null;
+        if (clock) lastTick = -1;
         if (roomInfo != null)
         {
             int unread = (roomInfo["chat"] as JArray ?? new JArray()).Count(m => (double)m["at"] > chatSeenAt);
